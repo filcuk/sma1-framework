@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "0.15.1",
-  "generatedAt": "2026-12-31T16:33:50.933Z",
+  "generatedAt": "2026-12-31T16:35:54.307Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -294,13 +294,13 @@
       "sha256": "1f33f28a432f15e60d9d75393fc6cc3d8818a6565830f6408a2d0b70bcff41e5"
     },
     "app/shell/page-nav.js": {
-      "sha256": "aef37fd63efd4589457bdbd1e859e980c73835dadcb4af752c99c4a8ea004ee9"
+      "sha256": "f69547b04fd11c69f170b658bf4f25f071d3dfd57e9a6cbe431ebe20f6881b67"
     },
     "app/shell/render-shell.js": {
       "sha256": "784d66c3039cfbfbeebc87f11767522e602a7312658214916fa164d22f9765f3"
     },
     "app/shell/shell.js": {
-      "sha256": "5567c13ea517a12a69c295f78b4a025f4a254f7f81a873debab29a9b558e8d8b"
+      "sha256": "f3056830409a6cdb981fd0a97a44450bf7828c1a95fba3fa9b54422aa4ff49bb"
     },
     "app/shell/sticky.js": {
       "sha256": "4fbe8284625f6a7865bae63153aeced7ed46221f498875dc9e18e7e054bbe77a"

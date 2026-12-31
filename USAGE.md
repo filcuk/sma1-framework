@@ -3504,7 +3504,13 @@ initShell({
     headingRoot: document.getElementById("docs"),
   },
 });
+
+// initShell() returns the nav instance (null when pageNav: false):
+const { pageNav } = initShell();
+pageNav?.rebuild(); // after adding/removing headings dynamically
 ```
+
+Nav links use the heading’s text. Add `data-page-nav-label="Short name"` on a heading to show a different (e.g. shorter or stable) label. Links stay in sync when a listed heading’s text or `data-page-nav-label` changes, so apps that rewrite a heading (for example a conversion direction) need no extra call; only adding or removing headings needs `rebuild()`.
 
 Standalone use without the full shell — insert markup from `PAGE_NAV_MARKUP` in `render-shell.js`, then:
 
