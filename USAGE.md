@@ -3556,6 +3556,7 @@ The vendor bundle is large (~500KB+ minified). Omit `app/vendor/toastui-editor*`
 | `data-rich-text-editor-placeholder` | `placeholder` | — |
 | `data-rich-text-editor-value` | `initialValue` | `""` |
 | `data-rich-text-editor-autofocus` | `autofocus` | `false` |
+| — | `usageStatistics` (Toast UI Google Analytics beacon, sends the page hostname) | `false` |
 
 ```javascript
 import { initRichTextEditor, initRichTextEditors } from "./components/rich-text-editor.js";

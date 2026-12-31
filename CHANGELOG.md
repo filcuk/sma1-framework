@@ -13,6 +13,12 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Agent rules moved from `.cursor/rules/*.mdc` to Claude rules under `.claude/rules/*.md` (always-on rules have no frontmatter; scoped rules use `paths:`). `conventional-commits.mdc` dropped. Forks: `npm run sync:framework -- --prune` installs the new rules and deletes the old `.mdc` files (manifest `agent.rulesPreviousFiles`).
 - Added maintainer-only `.claude/rules/framework-only.md` (not synced; `init-app` deletes it in new forks).
 - Prism core updated to 1.30.0 (fixes DOM clobbering via `document.currentScript`, CVE-2024-53382); Python and line-numbers files are unchanged upstream. `code-block.js` now exports `PRISM_VERSION` and documents the vendor refresh steps.
+- Toast UI Editor updated to 3.2.3 (final upstream release; hardens WYSIWYG rendering against injected `rawHTML` elements). Upstream is now archived / unmaintained.
+- Three.js updated to 0.188.0. Upstream no longer publishes `*.min.js` builds (r186), so `three.module.min.js` / `three.core.min.js` now come from jsDelivr's minification with the core import specifier pointed at `three.core.min.js`; file names and import maps are unchanged. Refresh steps in `app/vendor/three/README.md`.
+
+### Security
+
+- Rich text editor no longer sends Toast UI usage statistics (a Google Analytics beacon with the page hostname) on every editor init: `initRichTextEditor` passes `usageStatistics: false` unless you opt in with `usageStatistics: true`.
 
 ### Fixed
 
