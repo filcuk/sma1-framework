@@ -8,6 +8,10 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+### Added
+
+- Maintainer release script `npm run release:framework -- <X.Y.Z|major|minor|patch> [--dry-run] [--date YYYY-MM-DD]` (plus `--suggest`): bumps `FRAMEWORK_VERSION` and `framework.lock.json`, moves `[Unreleased]` into a dated section with compare links, regenerates the manifest, and runs verify / lint / test. Never commits, tags, or pushes. The `release-framework` skill now runs it; `init-app` removes it from new forks.
+
 ## [1.0.0] - 2026-12-31
 
 First stable release. From here on, `FRAMEWORK_VERSION` follows SemVer strictly for forks: breaking changes (renamed or removed APIs, markup or selector changes forks depend on, mandatory path moves) bump the major version.

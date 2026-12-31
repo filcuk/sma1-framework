@@ -22,6 +22,18 @@ CI (`.github/workflows/ci.yml`) runs the same checks on Node 24 for pushes and p
 
 See [USAGE.md](USAGE.md) for forking, Pages deploy, and the component catalogue.
 
+## Releasing the framework
+
+Maintainer-only (the script is not synced to forks). With a clean tree and a filled-in `[Unreleased]` in `CHANGELOG.md`:
+
+```bash
+npm run release:framework -- --suggest              # bump hint from [Unreleased]
+npm run release:framework -- 1.2.0 --dry-run        # preview (also: major | minor | patch)
+npm run release:framework -- 1.2.0                  # apply; optional --date YYYY-MM-DD
+```
+
+It bumps `FRAMEWORK_VERSION` and `framework.lock.json`, moves `[Unreleased]` into a dated section with compare links, regenerates the manifest, and runs verify / lint / test. It never commits, tags, or pushes — it prints those commands. Judgement calls (version choice, catalogue lifecycle) live in the [`release-framework`](.cursor/skills/release-framework/SKILL.md) skill.
+
 ## README demo scroll capture
 
 Regenerate a looping scroll of [`demo.html`](demo.html) for README media. This is **dev-only** tooling under `scripts/` — it does not ship in `app/` or change the demo page for users.
