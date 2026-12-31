@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "0.15.1",
-  "generatedAt": "2026-12-31T15:09:37.702Z",
+  "generatedAt": "2026-12-31T16:31:16.273Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -183,7 +183,7 @@
       "sha256": "65ba0c4dd84cd058f7c9953ba9767fc178c5987a36278ae2bbeb0f72c7c2219c"
     },
     "app/components/tabular-input.js": {
-      "sha256": "d064c5dc8efb6c9b3a71b8a46573d34e1239c08493b730b8a3a013abc8458952"
+      "sha256": "ab998cb35f3072ad13c550ea69363eaadae3597ee93fab750277dff8e7be1238"
     },
     "app/components/time-picker.js": {
       "sha256": "9711eaa4ac76d29244d0f5a77c303a48837ce7eb9813ea4fb05a5338d3a5d547"

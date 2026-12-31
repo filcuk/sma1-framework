@@ -92,6 +92,49 @@ test("isTabularClipboardText detects tabs and multi-line", () => {
   assert.equal(isTabularClipboardText(""), false);
 });
 
+test("parseClipboardTable keeps a quoted multi-line Excel cell as one cell", () => {
+  assert.deepEqual(parseClipboardTable('"line1\nline2"'), [["line1\nline2"]]);
+  assert.deepEqual(parseClipboardTable('"line1\r\nline2"\r\n'), [
+    ["line1\nline2"],
+  ]);
+  assert.equal(isTabularClipboardText('"line1\nline2"\r\n'), false);
+});
+
+test("parseClipboardTable keeps tabs inside quotes and unescapes doubled quotes", () => {
+  assert.deepEqual(parseClipboardTable('"a\tb"\tc'), [["a\tb", "c"]]);
+  assert.deepEqual(parseClipboardTable('"say ""hi"""\tx'), [['say "hi"', "x"]]);
+  assert.deepEqual(parseClipboardTable('5" pipe\tx'), [['5" pipe', "x"]]);
+});
+
+test("parseClipboardTable handles mixed quoted and plain cells", () => {
+  assert.deepEqual(
+    parseClipboardTable('id\tnote\r\n1\t"two\r\nlines"\r\n2\tplain\r\n'),
+    [
+      ["id", "note"],
+      ["1", "two\nlines"],
+      ["2", "plain"],
+    ]
+  );
+  assert.deepEqual(parseClipboardTable("a\n\n"), [["a"], [""]]);
+  assert.deepEqual(parseClipboardTable("\n"), [[""]]);
+});
+
+test("formatClipboardTable output parses back to the same values", () => {
+  const columns = [
+    { id: "a", label: "Name", type: "text" },
+    { id: "b", label: 'Note "x"', type: "text" },
+  ];
+  const rows = [
+    { id: "r1", cells: { a: "one\ttab", b: "two\nlines" } },
+    { id: "r2", cells: { a: 'quote "q"', b: "" } },
+  ];
+  assert.deepEqual(parseClipboardTable(formatClipboardTable(columns, rows)), [
+    ["Name", 'Note "x"'],
+    ["one\ttab", "two\nlines"],
+    ['quote "q"', ""],
+  ]);
+});
+
 test("detectColumnType prefers number, then logical, else text", () => {
   assert.equal(detectColumnType(["1", "2.5", ""]), "number");
   assert.equal(detectColumnType(["1,000", "2"]), "number");

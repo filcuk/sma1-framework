@@ -8,6 +8,14 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+### Added
+
+- Tabular input: **Ctrl/Cmd+Shift+V** in a cell inserts the raw clipboard text into that cell instead of parsing it as a table.
+
+### Fixed
+
+- Tabular input paste parses TSV the way Excel writes it (quoted fields, `""` escapes, tabs and line breaks inside quotes), so a copied multi-line Excel cell pastes into one cell instead of splitting into rows. `isTabularClipboardText()` now treats a quoted single cell as a single-cell paste, and the unquoted value goes in at the caret.
+
 ## [0.15.1] - 2026-12-31
 
 ### Fixed

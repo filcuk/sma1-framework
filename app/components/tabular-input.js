@@ -185,18 +185,67 @@ export function detectColumnType(values) {
 
 /**
  * Parse Excel-style TSV clipboard text into a rectangular string matrix.
+ *
+ * Follows how Excel writes TSV: a field that starts with `"` runs to the
+ * closing quote, `""` inside it is a literal quote, and tabs / line breaks
+ * inside quotes belong to the cell. A `"` later in an unquoted field is
+ * literal; text after a closing quote is kept as-is. One trailing line break
+ * (outside quotes) is ignored. CRLF / CR are normalised to LF.
  * @param {string} text
  * @returns {string[][]}
  */
 export function parseClipboardTable(text) {
-  let normalized = String(text ?? "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  if (normalized.endsWith("\n")) {
-    normalized = normalized.slice(0, -1);
-  }
-  if (!normalized) return [[""]];
+  const source = String(text ?? "").replace(/\r\n?/g, "\n");
+  if (!source) return [[""]];
 
-  const rows = normalized.split("\n").map((line) => line.split("\t"));
-  const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+  /** @type {string[][]} */
+  const rows = [];
+  /** @type {string[]} */
+  let row = [];
+  let field = "";
+  let fieldStart = true;
+  let inQuotes = false;
+
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    if (inQuotes) {
+      if (ch !== '"') {
+        field += ch;
+      } else if (source[i + 1] === '"') {
+        field += '"';
+        i += 1;
+      } else {
+        inQuotes = false;
+      }
+      continue;
+    }
+    if (ch === '"' && fieldStart) {
+      inQuotes = true;
+      fieldStart = false;
+    } else if (ch === "\t") {
+      row.push(field);
+      field = "";
+      fieldStart = true;
+    } else if (ch === "\n") {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+      fieldStart = true;
+    } else {
+      field += ch;
+      fieldStart = false;
+    }
+  }
+
+  // Close the final row unless the text ended on a row break (trailing LF).
+  const endedOnRowBreak = fieldStart && row.length === 0 && rows.length > 0;
+  if (!endedOnRowBreak) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  const width = rows.reduce((max, next) => Math.max(max, next.length), 0);
   return rows.map((row) => {
     const next = row.slice();
     while (next.length < width) next.push("");
@@ -250,14 +299,16 @@ export function formatClipboardTable(columns, rows) {
 }
 
 /**
- * True when clipboard text looks like a multi-cell table (TSV / multi-line).
+ * True when clipboard text parses to more than one cell (see
+ * {@link parseClipboardTable}). A quoted Excel cell with line breaks or tabs
+ * is a single cell, not a table.
  * @param {string} text
  */
 export function isTabularClipboardText(text) {
   const value = String(text ?? "");
   if (!value) return false;
-  if (value.includes("\t")) return true;
-  return /[\r\n]/.test(value);
+  const matrix = parseClipboardTable(value);
+  return matrix.length > 1 || (matrix[0]?.length ?? 0) > 1;
 }
 
 /**
@@ -753,6 +804,8 @@ export function initTabularInput(
    * } | null}
    */
   let pasteCaptureSession = null;
+  /** Set by Ctrl/Cmd+Shift+V; consumed by the next `paste` event. */
+  let rawPasteArmed = false;
 
   function syncDisabled() {
     rootEl.classList.toggle("tabular-input--disabled", isDisabled);
@@ -1719,12 +1772,60 @@ export function initTabularInput(
     return true;
   }
 
+  /**
+   * Ctrl/Cmd+Shift+V inside the grid: the next paste into a cell inserts the
+   * raw clipboard text (native paste) instead of being parsed as a table.
+   * @param {KeyboardEvent} event
+   */
+  function onRawPasteShortcut(event) {
+    // Re-evaluated on every keydown so a shortcut that never produced a
+    // `paste` event cannot leak into a later Ctrl+V.
+    rawPasteArmed =
+      event.shiftKey &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      String(event.key).toLowerCase() === "v";
+  }
+
+  /**
+   * @param {EventTarget | null} target
+   * @returns {HTMLInputElement | HTMLTextAreaElement | null}
+   */
+  function pasteTargetCell(target) {
+    const cell =
+      target instanceof Element ? target.closest("[data-tabular-input-cell]") : null;
+    if (!cell || !rootEl.contains(cell)) return null;
+    if (cell instanceof HTMLTextAreaElement) return cell;
+    if (cell instanceof HTMLInputElement && cell.type === "text") return cell;
+    return null;
+  }
+
   function onPaste(event) {
     if (isDisabled) return;
+    const rawPaste = rawPasteArmed;
+    rawPasteArmed = false;
     const text = event.clipboardData?.getData("text/plain") ?? "";
-    if (!isTabularClipboardText(text)) return;
-    event.preventDefault();
+    const cell = pasteTargetCell(event.target);
+    if (rawPaste && cell) return; // native paste keeps the text verbatim
+
     const matrix = parseClipboardTable(text);
+    if (matrix.length === 1 && matrix[0].length === 1) {
+      // Single cell: insert the unquoted value (Excel quotes multi-line cells
+      // and appends a line break) at the caret; plain text pastes natively.
+      const value = matrix[0][0];
+      if (!cell || value === text) return;
+      event.preventDefault();
+      cell.setRangeText(
+        value,
+        cell.selectionStart ?? cell.value.length,
+        cell.selectionEnd ?? cell.value.length,
+        "end"
+      );
+      cell.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+
+    event.preventDefault();
     const origin = resolvePasteOrigin(event);
     applyPasteMatrix(matrix, origin);
     render();
@@ -1899,6 +2000,7 @@ export function initTabularInput(
 
   function onRootKeydown(event) {
     if (isDisabled) return;
+    onRawPasteShortcut(event);
     if (event.key === "Tab") {
       handleTabNavigation(event);
       return;

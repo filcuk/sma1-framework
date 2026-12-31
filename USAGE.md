@@ -3430,9 +3430,11 @@ Editable data grid for collecting rows of typed values. Mount an empty `.tabular
 **Paste**
 
 - Paste Excel/TSV (`text/plain` with tabs or multiple lines) while focus is in the grid.
+- Clipboard text is parsed the way Excel writes TSV: a field starting with `"` runs to its closing quote, `""` is a literal quote, and tabs / line breaks inside quotes stay in that cell. One trailing line break is ignored. **Copy** quotes cells the same way, so the grid’s own output pastes back unchanged.
 - Starts at the focused body cell (else top-left); expands rows/columns as needed; overwrites that rectangle; keeps surplus cells outside it.
 - Re-detects each column’s type from its full values (number → logical → text), then coerces cells.
-- Plain single-cell paste without tabs/newlines still goes into the focused field as usual.
+- A single-cell paste (including a quoted multi-line Excel cell) goes into the focused cell at the caret, unquoted.
+- Unquoted multi-line text pastes as rows (spreadsheets copy a column that way). Press **Ctrl+Shift+V** (**⌘⇧V**) in a cell to insert the raw clipboard text into that one cell instead.
 - Footer **Paste** / **Paste with Headers** read the clipboard (secure context) and replace the entire grid; empty header cells fall back to `Column N`; a headers-only clipboard yields one blank data row. If clipboard read is blocked, the button prompts for **Ctrl+V** and captures the next paste.
 
 **Keyboard**
