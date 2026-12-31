@@ -3430,15 +3430,19 @@ Editable data grid for collecting rows of typed values. Mount an empty `.tabular
 **Paste**
 
 - Paste Excel/TSV (`text/plain` with tabs or multiple lines) while focus is in the grid.
+- Clipboard text is parsed the way Excel writes TSV: a field starting with `"` runs to its closing quote, `""` is a literal quote, and tabs / line breaks inside quotes stay in that cell. One trailing line break is ignored. **Copy** quotes cells the same way, so the grid’s own output pastes back unchanged.
 - Starts at the focused body cell (else top-left); expands rows/columns as needed; overwrites that rectangle; keeps surplus cells outside it.
 - Re-detects each column’s type from its full values (number → logical → text), then coerces cells.
-- Plain single-cell paste without tabs/newlines still goes into the focused field as usual.
-- Footer **Paste** / **Paste with Headers** read the clipboard (secure context) and replace the entire grid; empty header cells fall back to `Column N`; a headers-only clipboard yields one blank data row. If clipboard read is blocked, the button prompts for **Ctrl+V** and captures the next paste.
+- A single-cell paste (including a quoted multi-line Excel cell) goes into the focused cell at the caret, unquoted.
+- Unquoted multi-line text pastes as rows (spreadsheets copy a column that way). Press **Ctrl+Shift+V** (**⌘⇧V**) in a cell to insert the raw clipboard text into that one cell instead.
+- Footer **Paste** / **Paste with Headers** read the clipboard (secure context) and replace the entire grid; empty header cells fall back to `Column N`; a headers-only clipboard yields one blank data row. If clipboard read is blocked, the button prompts for **Ctrl+V** and captures the next paste. In browsers that show their own **Paste** menu for clipboard reads (Firefox, Safari), that menu still works and the button also accepts **Ctrl+V** (“Click Paste or press Ctrl+V”); whichever comes first is used.
 
 **Keyboard**
 
 - **Tab / Shift+Tab** move through header controls and each row's cells, then that row's **delete** button, then the next row; **move row** (up/down) controls come after the data.
-- **Arrow keys** move between body cells (left/right are caret-edge-aware in text and number fields; up/down always change row).
+- **Arrow keys** move between body cells (left/right are caret-edge-aware in text and number fields; up/down change row, except inside a multi-line text cell, where they move between its lines first).
+- **Enter** moves to the same column in the next row. **Shift+Enter** or **Alt+Enter** inserts a line break in a text cell.
+- Text cells are single-row `<textarea>` elements that grow with their line breaks (no soft wrap; CSS `field-sizing: content`, with a JS autosize fallback). Values may contain `\n`; **Copy** quotes them for Excel.
 - Number cells are text inputs with `inputmode="decimal"` so the caret can walk digits; non-numeric keystrokes are rejected, in-progress drafts (`-`, `1,`, `1.`, `1e-`) are allowed, and the value is normalized on blur. Arrow up/down never steps the value.
 
 ```html
@@ -3500,7 +3504,13 @@ initShell({
     headingRoot: document.getElementById("docs"),
   },
 });
+
+// initShell() returns the nav instance (null when pageNav: false):
+const { pageNav } = initShell();
+pageNav?.rebuild(); // after adding/removing headings dynamically
 ```
+
+Nav links use the heading’s text. Add `data-page-nav-label="Short name"` on a heading to show a different (e.g. shorter or stable) label. Links stay in sync when a listed heading’s text or `data-page-nav-label` changes, so apps that rewrite a heading (for example a conversion direction) need no extra call; only adding or removing headings needs `rebuild()`.
 
 Standalone use without the full shell — insert markup from `PAGE_NAV_MARKUP` in `render-shell.js`, then:
 
@@ -3761,7 +3771,7 @@ initExpandableSurfaces(document);
 
 **Hover surface actions** — set `data-code-surface-actions` to `copy`, `maximize`, or both (`none` / empty / `false` hides the strip). Legacy `data-code-copy="false"` omits surface copy. When `data-expandable-surface` is present and surface actions are omitted, defaults include `copy,maximize`.
 
-Line numbers require highlighting to be on. In `select` and `edit` modes, hovering a code line or its gutter number applies the standard accent-tinted hover background; clicking a gutter number selects that line's text. Triple-clicking code text selects the whole block. Copy/paste use [`app/utils/clipboard.js`](app/utils/clipboard.js) (Clipboard API with insecure-context fallbacks).
+Line numbers require highlighting to be on. In `select` and `edit` modes, hovering a code line or its gutter number applies the standard accent-tinted hover background; clicking a gutter number selects that line's text. Triple-clicking code text selects the whole block. Copy/paste use [`app/utils/clipboard.js`](app/utils/clipboard.js) (Clipboard API with insecure-context fallbacks). Custom Paste buttons should call `pasteFromClipboard({ onShortcutHint })` synchronously in the click handler: it starts the read, also arms a one-shot **Ctrl+V** capture where the browser gates reads behind its own Paste menu (`clipboardReadUsesPasteMenu()`, detected via the `clipboard-read` permission, no user-agent sniffing) or the read is denied, and resolves with the first text (or `null` on Escape / timeout / `cancel()`). `onShortcutHint("menu" | "blocked")` lets the button show the matching prompt.
 
 **Interaction modes** — set `data-code-mode` on `.code-block`:
 
