@@ -18,6 +18,8 @@ npm run manifest:framework   # regenerate framework-manifest.json after catalogu
 npm run verify:framework     # check tree vs framework.lock.json + manifest hashes
 ```
 
+CI (`.github/workflows/ci.yml`) runs the same checks on Node 24 for pushes and pull requests. Dependabot (`.github/dependabot.yml`) opens monthly grouped PRs for dev-dependency minor/patch updates and GitHub Actions; major npm bumps arrive as separate PRs.
+
 See [USAGE.md](USAGE.md) for forking, Pages deploy, and the component catalogue.
 
 ## README demo scroll capture
