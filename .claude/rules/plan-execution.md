@@ -1,14 +1,9 @@
----
-description: Execute multi-step plans one step at a time; suggest a commit, pause, wait for continue
-alwaysApply: true
----
-
 # Plan execution — one step at a time
 
 When implementing a **multi-step plan** (explicit plan, numbered steps, or an agreed phased approach), unless the user says otherwise:
 
 1. **Complete only the current step** — do not start later steps in the same turn.
-2. **Stop and suggest a commit** using [Conventional Commits](conventional-commits.mdc):
+2. **Stop and suggest a commit** using [Conventional Commits](https://www.conventionalcommits.org/):
    - Subject line (`type(scope): description`)
    - Optional body as a short markdown bullet list (paths/commands in backticks) when detail helps
 3. **Pause** — wait for the user to review, commit (themselves or by asking you), and say **`continue`** before the next step.

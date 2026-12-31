@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   AGENT_RULES,
+  AGENT_RULES_PREVIOUS_FILES,
   AGENT_SKILLS,
   APP_OWNED,
   COMPONENTS,
@@ -76,6 +77,10 @@ test("buildManifest includes hashed agent skill and rule paths", () => {
   }
   assert.deepEqual(Object.keys(manifest.agent.skills).sort(), Object.keys(AGENT_SKILLS).sort());
   assert.deepEqual(manifest.agent.rules, AGENT_RULES);
+  assert.deepEqual(manifest.agent.rulesPreviousFiles, AGENT_RULES_PREVIOUS_FILES);
+  for (const rel of AGENT_RULES_PREVIOUS_FILES) {
+    assert.equal(manifest.files[rel], undefined, rel);
+  }
   assert.deepEqual(manifest.deprecated, {});
   assert.deepEqual(manifest.retired, {});
 });

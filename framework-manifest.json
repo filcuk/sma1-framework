@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "0.14.0",
-  "generatedAt": "2026-09-06T18:44:19.823Z",
+  "generatedAt": "2026-12-31T11:39:54.202Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -1220,53 +1220,50 @@
     "app/version.js": {
       "sha256": "839fba09bf02f975de09dbb40dd00ed75099b27531fc8bba77f98b9b39d77372"
     },
-    ".cursor/rules/conventional-commits.mdc": {
-      "sha256": "df8f2aa5e36d83f9d62f5b90e6e9805f60fd8ad93aad0b85446d87443e5f9c1d"
+    ".claude/rules/demo-isolation.md": {
+      "sha256": "19756daaaacd3f859981f8e3e35b0f34c53eed12ffbf48d8e06b68d604f62394"
     },
-    ".cursor/rules/demo-isolation.mdc": {
-      "sha256": "c04c50223d9417ac372fa394ffc84e84b602b5414b77f3c99b399e9b44906929"
+    ".claude/rules/framework-ownership.md": {
+      "sha256": "dad24f718c73d025a6ec4fef5aa597b57d0245262b30035af4561ab96385615f"
     },
-    ".cursor/rules/framework-ownership.mdc": {
-      "sha256": "9a48f13b752c828d7a331bd11fe37f72973e464b6674cd3cef5367b5d3d71e7e"
+    ".claude/rules/icons.md": {
+      "sha256": "be4f35561b63e76b46b4911da855dcafa96d6de3b084c5e7a724636ef7a8daaa"
     },
-    ".cursor/rules/icons.mdc": {
-      "sha256": "30696dbd6562a8b00a088a14afcf8254a08bda4748dc8544f2d305e2edd5d667"
+    ".claude/rules/plan-execution.md": {
+      "sha256": "c04cbc165a825649b99c74e835431b664bcb1d0addd849cbb8cd3a2c6381f39c"
     },
-    ".cursor/rules/plan-execution.mdc": {
-      "sha256": "51e5af086fc5833b2a04330547ca0f1cc0573e192b9930d8ff83ac688323f25d"
+    ".claude/rules/usage-docs.md": {
+      "sha256": "b677b5b724d1f287e21e680fd306e21c07b552438d591a6893dd83b4d7af4671"
     },
-    ".cursor/rules/usage-docs.mdc": {
-      "sha256": "b21e49bc4da399ca84e69e7efab13a1afa15fa1c79dc2490d737286cfbeea6ac"
-    },
-    ".cursor/rules/vendor.mdc": {
-      "sha256": "6df4c2368c82441e11302d599a274de6812c9eed1c16e3d0e7785e54a319040f"
+    ".claude/rules/vendor.md": {
+      "sha256": "656ddecb4acf29a343f08207e1807d8e06f459ba1daf724e0ce93d563fb0a38f"
     },
     ".cursor/skills/_shared/component-map.md": {
       "sha256": "99f532d3b7c313abf2348a6af6c70d4d281a2f28c30a91b1c8757d6678a65a59"
     },
     ".cursor/skills/_shared/invariants.md": {
-      "sha256": "c1b1abdc5f20b2340048b921d4b1874821d85398d8a4dbb37006d5e4980be728"
+      "sha256": "df7673184a7b76bcca4b1895c1d93fa866966ce6842de29fd7c1f78a76e0f8b1"
     },
     ".cursor/skills/add-icon/SKILL.md": {
-      "sha256": "c0446c94badf9983b52f10c0fd3f3fc0eb83e911f918360973920b30845edd23"
+      "sha256": "9d0884b8debb08978e54d5fc2c802e7aaa8a9a4d0cb65777b8692cbe70168f18"
     },
     ".cursor/skills/add-icon/scripts/fetch-icon.mjs": {
       "sha256": "316b5083a1638d0f5ab3689f83c2155e67e111a26aef27c297417eaf8e8360c3"
     },
     ".cursor/skills/author-component/SKILL.md": {
-      "sha256": "9abc20e53ce7dbe999b5ab8993ecf362b57ed4cadc888bc202cd19d661f3f5b9"
+      "sha256": "36e98adb3659e0aa3bced5de89eacfbc38806c2c1190db177eeb1d587ecf503d"
     },
     ".cursor/skills/finalize-app/SKILL.md": {
       "sha256": "46cd1aa2e716b7c9829764dca931d74b8d0ec1e6ef56863c865c7323b1f7f632"
     },
     ".cursor/skills/handle-assets/SKILL.md": {
-      "sha256": "3ec92bb78776fd2a883c189a820b7a4566187fd012bd5ce9352a5a79c0894f84"
+      "sha256": "6047f589d815fbbc61b0f0a0c7c5fe2f716e9dcf81c68a9e3e388e829b61ccfa"
     },
     ".cursor/skills/health-check/SKILL.md": {
       "sha256": "f3c4ec46e4607241e21db405a0d05e081911f868a2be20b3c00a6e402aba8243"
     },
     ".cursor/skills/init-app/SKILL.md": {
-      "sha256": "34409554fea51d78574986f87dad28f2dfa530e7d3e9f40c7c56b93d249892e1"
+      "sha256": "907695b03246d716e05af460bea9e7d6a001cbd4c6b896c18b0d362809e924a7"
     },
     ".cursor/skills/manage-color/SKILL.md": {
       "sha256": "8afa15dfbb71f6b4b867b1772ac5cdad73de2921f7ca1217a4bacb7d74b79f7a"
@@ -1275,16 +1272,16 @@
       "sha256": "348c94a4ca9fda3dbac1f1ed02f631f3d8d0a04bfc78398503830fc805db7098"
     },
     ".cursor/skills/migrate-framework/SKILL.md": {
-      "sha256": "b43fc003bb8701cea380b21c6450d92ebe2e19816fb21ac3567c0e79048fce02"
+      "sha256": "b108c4b9ad0512306e8bb268572b3f4d9622688a0bc153ed0bdc0fbafe5bc747"
     },
     ".cursor/skills/release-framework/SKILL.md": {
-      "sha256": "3e7904d9161006cf6ce7e6519893415ba9c4b5e0a6299b0a2b473346a0e5763e"
+      "sha256": "c4c300ebfbdefdd74b38f72c5895ee9a9584cd651f933d82ee1e459d38092a8f"
     },
     ".cursor/skills/restore-component/SKILL.md": {
       "sha256": "6f2df9010820410a9c5a130fbb9d15dae8cac892a2cd6399a0f37bc963adf871"
     },
     ".cursor/skills/sync-shell/SKILL.md": {
-      "sha256": "4a9cdc1ede990be1f2bc5084673fcd59c26bb9dc0f7d66ff2cb6b015911c2fd1"
+      "sha256": "e437512a3efa5d98389e16d421a47a31286cfa0061033baf35d935d17cb5acd7"
     }
   },
   "core": {
@@ -2600,6 +2597,14 @@
       }
     },
     "rules": [
+      ".claude/rules/demo-isolation.md",
+      ".claude/rules/framework-ownership.md",
+      ".claude/rules/icons.md",
+      ".claude/rules/plan-execution.md",
+      ".claude/rules/usage-docs.md",
+      ".claude/rules/vendor.md"
+    ],
+    "rulesPreviousFiles": [
       ".cursor/rules/conventional-commits.mdc",
       ".cursor/rules/demo-isolation.mdc",
       ".cursor/rules/framework-ownership.mdc",

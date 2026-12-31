@@ -46,7 +46,8 @@ test("resolveSelection includes agent files by default and respects -skill exclu
   assert.ok(all.skills.includes("_shared"));
   assert.ok(all.agentFiles.includes(".cursor/skills/init-app/SKILL.md"));
   assert.ok(all.agentFiles.includes(".cursor/skills/_shared/invariants.md"));
-  assert.ok(all.agentFiles.includes(".cursor/rules/icons.mdc"));
+  assert.ok(all.agentFiles.includes(".claude/rules/icons.md"));
+  assert.equal(all.agentFiles.includes(".claude/rules/framework-only.md"), false);
 
   const excluded = resolveSelection(
     {
@@ -237,6 +238,31 @@ test("prune deletes previousFiles when safe and skips when referenced", () => {
   }
 });
 
+test("prune removes moved rule files only when skills sync", () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "microapp-prune-rules-"));
+  try {
+    const oldRule = ".cursor/rules/icons.mdc";
+    fs.mkdirSync(path.join(temp, ".cursor", "rules"), { recursive: true });
+    fs.writeFileSync(path.join(temp, ...oldRule.split("/")), "old\n");
+
+    const manifest = {
+      appOwned: ["app/main.js"],
+      components: {},
+      agent: { skills: {}, rules: [], rulesPreviousFiles: [oldRule] },
+      retired: {},
+    };
+    assert.deepEqual(collectPrunePaths(manifest, { components: [], skills: [] }), []);
+
+    const selection = { components: [], skills: ["_shared"] };
+    assert.deepEqual(collectPrunePaths(manifest, selection), [oldRule]);
+    const result = pruneRetiredPaths(temp, manifest, selection);
+    assert.deepEqual(result.pruned, [oldRule]);
+    assert.equal(fs.existsSync(path.join(temp, ...oldRule.split("/"))), false);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("sync --from self into a temp root with dialog-only lock", async () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "microapp-sync-test-"));
   try {
@@ -274,7 +300,8 @@ test("sync --from self into a temp root with dialog-only lock", async () => {
       fs.existsSync(path.join(temp, ".cursor", "skills", "release-framework", "SKILL.md")),
       false
     );
-    assert.ok(fs.existsSync(path.join(temp, ".cursor", "rules", "icons.mdc")));
+    assert.ok(fs.existsSync(path.join(temp, ".claude", "rules", "icons.md")));
+    assert.equal(fs.existsSync(path.join(temp, ".claude", "rules", "framework-only.md")), false);
 
     const expectedTemplateVersion = readFrameworkVersion();
     const version = fs.readFileSync(path.join(temp, "app", "version.js"), "utf8");

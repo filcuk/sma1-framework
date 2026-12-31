@@ -1,5 +1,7 @@
 ## Framework repo: no fork fixes
 
+Maintainer-only rule for the framework repository itself (not synced to forks). If this checkout is an app fork (`APP_VERSION` in `app/version.js` is not `0.0.0`, or the repo is not the SMA1 Framework), ignore this file and follow [`framework-ownership.md`](framework-ownership.md) instead; `init-app` deletes it.
+
 This repository is the framework. Work done here changes the framework only.
 
 1. Never edit, patch, or open PRs against fork repositories (sibling app repos with a `framework.lock.json`), even when a reported issue comes from a fork.

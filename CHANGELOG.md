@@ -8,6 +8,11 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+### Changed
+
+- Agent rules moved from `.cursor/rules/*.mdc` to Claude rules under `.claude/rules/*.md` (always-on rules have no frontmatter; scoped rules use `paths:`). `conventional-commits.mdc` dropped. Forks: `npm run sync:framework -- --prune` installs the new rules and deletes the old `.mdc` files (manifest `agent.rulesPreviousFiles`).
+- Added maintainer-only `.claude/rules/framework-only.md` (not synced; `init-app` deletes it in new forks).
+
 ### Fixed
 
 - Hover tooltips dismiss on pointer-up away from tip sources, and focus tips require `:focus-visible` so mouse / programmatic focus (e.g. closing a dropdown) does not leave a stuck tip.
