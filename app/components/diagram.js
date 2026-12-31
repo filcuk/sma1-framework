@@ -19,10 +19,11 @@
  * Requires a local server or GitHub Pages (ESM + relative chunk imports).
  *
  * Refresh vendor (maintainer):
- *   `npm pack mermaid@11.16.1`
+ *   `npm pack mermaid@<version>`
  *   copy `package/dist/mermaid.esm.min.mjs` → `app/vendor/mermaid/`
- *   copy `package/dist/chunks/mermaid.esm.min/*.mjs` →
- *     `app/vendor/mermaid/chunks/mermaid.esm.min/` (omit `.map` / `.d.ts`)
+ *   copy `package/dist/chunks/*.mjs` (top level only; not `chunks/esm/`) →
+ *     `app/vendor/mermaid/chunks/`
+ *   bump `MERMAID_VERSION` below
  */
 
 import mermaid from "../vendor/mermaid/mermaid.esm.min.mjs";
@@ -30,7 +31,7 @@ import { APP_CONFIG } from "../config.js";
 import { setHidden } from "../utils/dom.js";
 
 /** @type {const} */
-export const MERMAID_VERSION = "11.16.1";
+export const MERMAID_VERSION = "13.0.0";
 
 export const EMPTY_DIAGRAM_SOURCE_MESSAGE = "Diagram source is empty";
 

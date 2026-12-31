@@ -3714,9 +3714,11 @@ diagram?.update({ source: "" }); // clears canvas; shows “Diagram source is em
 diagram?.destroy();
 ```
 
-Pinned version: `MERMAID_VERSION` in [`app/components/diagram.js`](app/components/diagram.js). See [`app/vendor/mermaid/README.md`](app/vendor/mermaid/README.md) for refresh steps and how to shrink the vendor tree. Math in labels uses Mermaid’s built-in KaTeX (`$$…$$`); there is no separate page KaTeX component.
+Pinned version: `MERMAID_VERSION` in [`app/components/diagram.js`](app/components/diagram.js). See [`app/vendor/mermaid/README.md`](app/vendor/mermaid/README.md) for refresh steps and how to shrink the vendor tree.
 
-**Trimming:** Prefer removing the whole component + `app/vendor/mermaid/` via **finalize-app** when the fork does not use diagrams. Mermaid already lazy-loads diagram-type chunks, so unused types do not download at runtime. To shrink the **repo** further you may delete unused `*Diagram*.mjs` / `*-definition-*.mjs` chunks under `chunks/mermaid.esm.min/` — those diagram types will then fail to load. Do **not** prune shared `chunk-*.mjs` files.
+**Not included:** the vendored build is the plain `mermaid` package (v13), without the optional plugins from `@mermaid-js/mermaid-max`. Math in labels (`$$…$$`) is shown as written TeX, and Font Awesome icons, HTML labels, the hand-drawn look, and ELK / tidy-tree / grid layouts are unavailable. Diagrams use Mermaid’s current default look (v12+), not the pre-v12 classic palette.
+
+**Trimming:** Prefer removing the whole component + `app/vendor/mermaid/` via **finalize-app** when the fork does not use diagrams. Mermaid already lazy-loads diagram-type chunks, so unused types do not download at runtime. To shrink the **repo** further you may delete unused `diagram-*.mjs` chunks under `chunks/` — those diagram types will then fail to load. Do **not** prune shared `chunk-*.mjs` or `mermaid-base-*.mjs` files.
 
 ### Code highlighting (Prism)
 
