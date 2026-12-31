@@ -8,6 +8,10 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
+First stable release. From here on, `FRAMEWORK_VERSION` follows SemVer strictly for forks: breaking changes (renamed or removed APIs, markup or selector changes forks depend on, mandatory path moves) bump the major version.
+
 ### Added
 
 - Tabular input: **Ctrl/Cmd+Shift+V** in a cell inserts the raw clipboard text into that cell instead of parsing it as a table.
@@ -421,7 +425,8 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Accordion, date/time picker, combobox.
 - Radio and related form control polish; banner lifetime / expire indicator.
 
-[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/filcuk/sma1-framework/compare/v0.15.1...v1.0.0
 [0.15.1]: https://github.com/filcuk/sma1-framework/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/filcuk/sma1-framework/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/filcuk/sma1-framework/compare/v0.13.6...v0.14.0
