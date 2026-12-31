@@ -6,6 +6,8 @@ Rules for AI agents working in the SMA1 Framework repository and its app forks.
 
 The always-applied [framework ownership rule](.cursor/rules/framework-ownership.mdc) defines which files app agents must treat as read-only. Follow it before editing an app fork.
 
+When working **in this framework repository**, never fix forks or add fork-specific workarounds: fix genuine framework defects here, and report fork-side root causes to the user instead — see [`.claude/rules/framework-only.md`](.claude/rules/framework-only.md).
+
 Commit messages follow [Conventional Commits](.cursor/rules/conventional-commits.mdc). Agents should suggest a correctly formatted commit after every change and only create a git commit when asked.
 
 Multi-step plans run [one step at a time](.cursor/rules/plan-execution.mdc): after each step, suggest a commit, pause for review, and wait for the user to say `continue` before the next step (unless told otherwise).
