@@ -84,6 +84,9 @@
 
 .code-block-body {
   position: relative;
+  /* Contain gutter / sticky editor / surface-action z-indexes (1–3) so they
+     cannot paint over neighbouring popups trapped in low stacking contexts. */
+  isolation: isolate;
   background: var(--input-bg);
 }
 

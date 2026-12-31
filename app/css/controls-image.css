@@ -2,6 +2,8 @@
 
 .image-preview {
   position: relative;
+  /* Contain meta / surface-action z-indexes (see `.code-block-body`). */
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "0.14.0",
-  "generatedAt": "2026-12-31T11:48:11.127Z",
+  "generatedAt": "2026-12-31T11:52:48.731Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -213,7 +213,7 @@
       "sha256": "0ad1c22cc4bf19cc69e66a557f53f4fd2e53f9daaef7903c536f02e38d3e8d2b"
     },
     "app/css/code-block.css": {
-      "sha256": "72fa7c9547e7a04dabeb7c2f230e9197c636d59b773a2e12249fe56f5e210ffb"
+      "sha256": "095041f1c3d9bed363c5267d917fe64ff4ff6ad5643f32a71215f77a67a96e9f"
     },
     "app/css/controls-badges.css": {
       "sha256": "74d52ca34230dc95f2f7557eb863e02df07651585bdec3d0632951a77d5ec928"
@@ -246,7 +246,7 @@
       "sha256": "9f20cbd3c17949758285e9c0bbf6071649cfaea24ce4439a467a4d050f2fc275"
     },
     "app/css/controls-image.css": {
-      "sha256": "3f0dbd3b2fb69babcc04f0dd5b59d2a872300604c587b1ac473ee474970664fe"
+      "sha256": "add069977458d0b45cf7ffdcdeb6a12cbf7acf2b6952ba9ba4a748db612b1378"
     },
     "app/css/controls-menus.css": {
       "sha256": "6b872b8af24d8ffcd5cda49cb96c49ebe2750c79f85d7bccc8271351a997f907"

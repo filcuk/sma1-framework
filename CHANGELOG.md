@@ -15,6 +15,7 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ### Fixed
 
+- Code block line-number gutter (and sticky editor / surface actions) no longer paints over dropdown menus opened from a neighbouring low `z-index` stacking context: `.code-block-body` now uses `isolation: isolate`. `.image-preview` isolates its meta / surface-action layers the same way. (Model / toolpath previews are left unisolated because their fixed rendering-mode menu must escape the host.)
 - Hover tooltips dismiss on pointer-up away from tip sources, and focus tips require `:focus-visible` so mouse / programmatic focus (e.g. closing a dropdown) does not leave a stuck tip.
 - Icon-only `.btn.btn-icon.dropdown-trigger` keeps centred glyphs (labeled triggers stay start-aligned).
 - Button icons align consistently: labeled buttons use a child `data-icon` host (or `createIcon` + `.btn-icon-svg`); icon-only stays on `.btn-icon`. Shared gap, `display` / `flex-shrink`, and size rules live in `controls-buttons.css` (labeled glyphs 1rem; icon-only 1.25rem / slim 1rem). Hover alternate icons via `data-icon-hover` / `createIconSwap()` (`.btn-icon-swap`); click / pressed alternate icons via existing `initToggleButton` `data-toggle-button-icon-off` / `-on`.
