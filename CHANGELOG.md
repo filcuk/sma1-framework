@@ -8,6 +8,10 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Emoji such as `⬜` (U+2B1C) render as colour emoji in code blocks instead of an outlined text glyph from the monospace font (Cascadia Code on Windows). `body` and the code block `pre` / editor now use `font-variant-emoji: unicode`, so emoji-default characters prefer the emoji font while text-default ones (`©`, `™`, `↔`) stay text. Browsers without `font-variant-emoji` keep the previous rendering.
+
 ## [0.15.0] - 2026-12-31
 
 ### Changed

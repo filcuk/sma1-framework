@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "0.15.0",
-  "generatedAt": "2026-12-31T12:37:52.009Z",
+  "generatedAt": "2026-12-31T15:05:45.339Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -213,7 +213,7 @@
       "sha256": "0ad1c22cc4bf19cc69e66a557f53f4fd2e53f9daaef7903c536f02e38d3e8d2b"
     },
     "app/css/code-block.css": {
-      "sha256": "095041f1c3d9bed363c5267d917fe64ff4ff6ad5643f32a71215f77a67a96e9f"
+      "sha256": "54d0a055a0b11cc9529536a482440561072dfd303500c373ba22a304fe1c2962"
     },
     "app/css/controls-badges.css": {
       "sha256": "74d52ca34230dc95f2f7557eb863e02df07651585bdec3d0632951a77d5ec928"
@@ -318,7 +318,7 @@
       "sha256": "3f9f55c503dec155b391c71c7a3ab3ed5c659de5df5695084831155e51e95f0b"
     },
     "app/tokens.css": {
-      "sha256": "1b3e7af4b288134cec96e77589af47cfba8d91e7de3e3c07a059c379a71d8956"
+      "sha256": "9281ca6cfb19629d298e2b4f779137b8569eb94133a574402b7e0ad9ac4d2de5"
     },
     "app/utils/also-see-svg.js": {
       "sha256": "af1ff194fde0ba9ffe09edf885fde4562bac5f14592fd2f348c366296447e854"
