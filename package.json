@@ -8,6 +8,7 @@
     "manifest:framework": "node scripts/generate-framework-manifest.mjs",
     "sync:framework": "node scripts/sync-framework.mjs",
     "verify:framework": "node scripts/verify-framework.mjs",
+    "release:framework": "node scripts/release-framework.mjs",
     "capture:demo": "node scripts/capture-demo-scroll.mjs"
   },
   "devDependencies": {
