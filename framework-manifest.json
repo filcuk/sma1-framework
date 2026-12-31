@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "0.14.0",
-  "generatedAt": "2026-12-31T11:39:54.202Z",
+  "generatedAt": "2026-12-31T11:48:11.127Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -30,7 +30,7 @@
       "sha256": "af036f58f2f45b0bb4e9353ddedc261a920886cb34b173bfcffc0d6fbf1ab702"
     },
     "app/components/accordion.js": {
-      "sha256": "a9c66331f8087966c07c49101b99c7702414870e4eab35e5453f24b3a528aff8"
+      "sha256": "f9d459de353eaa62390d0ee87704a02d8608079b1416e4fa3d0e6624aacde845"
     },
     "app/components/badge.js": {
       "sha256": "ddbde42721c3f3f439c0e80493eb2857211c918249dd971149d8d10d3aea01d7"
@@ -48,13 +48,13 @@
       "sha256": "56fffd2343d35d92708af948453ec963f99db507b61f924bc0d62d5ecb5b5863"
     },
     "app/components/code-block.js": {
-      "sha256": "a95932533bce09c71c8cbb2a13eaabf6588e059a43b6e271178d9bce84a67f6a"
+      "sha256": "15e2f599a9c5097d1d85f550ff2623c18ee7a1f3b3db8540ec920e75730276ba"
     },
     "app/components/color-input.js": {
       "sha256": "3ac48a3018c93a7d069967caee75d1fc5186f839e42dd14d22be05c582ca6e92"
     },
     "app/components/color-picker/index.js": {
-      "sha256": "a5573bbcf08d0b2b6266d07ca9c02dbc8dc1c639a02164cc66adfbc98b739810"
+      "sha256": "5fb2fc407c67447a7ef65b282823d3d268bb6e1bc8fd57760b192010b38a63f3"
     },
     "app/components/color-picker/panel.js": {
       "sha256": "41fc8087451bd6ab940c2baa2f1dc1667c2cf7073dcfe636c149de22d7846f4b"
@@ -105,7 +105,7 @@
       "sha256": "a360f2d1d9c72ac65d462ef948fd4ebd22bef348ee56a0210714c420aa76576f"
     },
     "app/components/date-picker/parse.js": {
-      "sha256": "c070ae61a509bc2eab3601276790ac290fc93666c94269a2978740f2aca8cb9b"
+      "sha256": "234dce4dca36e439a6250c7e727dffac80a36e5789d28957532a97ef513f9ba7"
     },
     "app/components/diagram.js": {
       "sha256": "cd325876fb0d5d7560080386e822cd117321204f1f28597d9e1cec91efa1410b"
@@ -147,10 +147,10 @@
       "sha256": "596855d8376d3d62c6f7f506809548bcef44a5bbc9379285e92fdbcefff7b9c7"
     },
     "app/components/pagination.js": {
-      "sha256": "be41f293004dcbc0f15111d3b15b9ee35609bd314e7180f1d8938e4618611a75"
+      "sha256": "48b48a034c2bfd998104fb278667bd23f398e062ab259f87c975b3c2e56c5c50"
     },
     "app/components/popover.js": {
-      "sha256": "396512d54ce8d9e2db93cabfe0b80471a1d8df880074493b9a3a0a12aefc33f5"
+      "sha256": "48c22895c4bfa53e02c54a5329fbefd50f0aec6d8382c972b193a6da65dcdf20"
     },
     "app/components/progress-bar.js": {
       "sha256": "59666e299ef56baa1a1e51eeea7e430b32b514e46717cee2bc422837600233fb"
@@ -162,7 +162,7 @@
       "sha256": "8f6c491c0dc9bd7257761cc8c796271ae6d441a994e14d210b76317206d1de76"
     },
     "app/components/segmented-control.js": {
-      "sha256": "637e9141f956b6e33d706d191191dc4bd717f872b2f6f75567f33a73195c29f1"
+      "sha256": "dd5aa03bdb378c42807c5651ba0bfc0367133212711fe6f9e585bcbc9dcd1b7d"
     },
     "app/components/slider.js": {
       "sha256": "7a16c0940e0e93eb09826175c6424809987a3e5a97de6603d5da8576fa442091"
@@ -180,7 +180,7 @@
       "sha256": "8ac06a8b91a68bd93b0741bbfa82ce993bdf35765b7c2d0bdbf331577b335194"
     },
     "app/components/tabs.js": {
-      "sha256": "43709468cd60d208a356de53347d85b6dbb2ca3caa9d2f7cfb75659f52c984e4"
+      "sha256": "65ba0c4dd84cd058f7c9953ba9767fc178c5987a36278ae2bbeb0f72c7c2219c"
     },
     "app/components/tabular-input.js": {
       "sha256": "d064c5dc8efb6c9b3a71b8a46573d34e1239c08493b730b8a3a013abc8458952"
@@ -207,7 +207,7 @@
       "sha256": "214d7e4e6c0ae2f7a21fcf792761f7d613db382861293b0ec3c35f0c8f820eb6"
     },
     "app/components/tooltip.js": {
-      "sha256": "6084c1bf231d5da1e092c34e143b22dfb930c377358428d10824736f5f7309b2"
+      "sha256": "c04b9bd03f81eaf01467f5c89bfb0a2ce183ac6258420be44c40a7efb2dbb5aa"
     },
     "app/components/tutorial.js": {
       "sha256": "0ad1c22cc4bf19cc69e66a557f53f4fd2e53f9daaef7903c536f02e38d3e8d2b"
@@ -333,10 +333,10 @@
       "sha256": "9f99799d27a3601d45bad368f7fb0a9ca3fd0a4b5faaef1748486d796adbc381"
     },
     "app/utils/clipboard.js": {
-      "sha256": "b8821da634ea9c1eb85771e1f2d3fd54f3085cf64116040adc449cd342f12def"
+      "sha256": "5cf9b499f0e3573a8976d55d943f92193c09f351e919fff127a67900586769fd"
     },
     "app/utils/color.js": {
-      "sha256": "b17da2f325d37b2719d374dd2ab1f0f68c2a7232317fb17d19ab6cb52a60447a"
+      "sha256": "ad3e15056ad6c6d60c3dc60984e4aa72d8784f04274914a22bfb21c430558ecf"
     },
     "app/utils/control-glow.js": {
       "sha256": "443709293ff19bb3b57ff62044363893a40398073d01599f18cb71ceed138de3"
@@ -360,7 +360,7 @@
       "sha256": "526499e01d753bb11a74d64f09bca0be4248dc0a526a794a208b43dab57f6e22"
     },
     "app/utils/menu.js": {
-      "sha256": "c9bfa427a04ab873b370a2bed3648a8bd8b6370ca220c8b7fef708ccf03c3414"
+      "sha256": "ab7271ed0eab489156aff6ae7ec7603ded7b511abbb90289d8933c8e0a476969"
     },
     "app/utils/orbit-home.js": {
       "sha256": "9f5d9c8c5a9b97cbc71f6fa1d35832a70895e4e25325ddb3a9bc99e179ecf11e"

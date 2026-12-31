@@ -127,7 +127,7 @@ export function initAccordion(
     const current = triggers.indexOf(document.activeElement);
     if (current === -1) return;
 
-    let next = current;
+    let next;
 
     if (event.key === "ArrowDown") next = (current + 1) % triggers.length;
     else if (event.key === "ArrowUp") next = (current - 1 + triggers.length) % triggers.length;

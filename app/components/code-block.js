@@ -385,7 +385,7 @@ export function initCodeBlock(container, options = {}) {
   /** @type {HTMLElement | null} */
   let editorStackEl = null;
   /** @type {ResizeObserver | null} */
-  let editorViewportObserver = null;
+  let editorViewportObserver;
   /** @type {HTMLElement | null} */
   let toolbarEl = null;
   /** @type {HTMLButtonElement | null} */
@@ -777,8 +777,8 @@ export function initCodeBlock(container, options = {}) {
   function syncSelectedLinesFromTextSelection() {
     if (mode === "view") return;
     const text = currentSource();
-    let start = null;
-    let end = null;
+    let start;
+    let end;
 
     if (mode === "edit" && editorEl) {
       if (document.activeElement !== editorEl) {
@@ -929,7 +929,7 @@ export function initCodeBlock(container, options = {}) {
         `[data-code-toolbar-action="${action}"]`
       );
       if (!(btn instanceof HTMLButtonElement)) continue;
-      let enabled = true;
+      let enabled;
       if (action === "paste") enabled = editable;
       else if (action === "clear") enabled = editable && hasContent;
       else enabled = hasContent;

@@ -218,7 +218,7 @@ export function initPagination(
       return;
     }
 
-    let nextIndex = currentIndex;
+    let nextIndex;
 
     if (e.key === "ArrowRight" || e.key === "ArrowDown") {
       nextIndex = Math.min(currentIndex + 1, pageNumbers.length - 1);
