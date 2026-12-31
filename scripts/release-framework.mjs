@@ -4,6 +4,8 @@
  * Usage:
  *   npm run release:framework -- <X.Y.Z | major | minor | patch> [--date YYYY-MM-DD] [--dry-run]
  *   npm run release:framework -- --suggest
+ *   npm run release:framework -- --check X.Y.Z   # CI: tree is consistent for tag vX.Y.Z
+ *   npm run release:framework -- --notes X.Y.Z   # print the CHANGELOG section body
  *
  * Bumps FRAMEWORK_VERSION and framework.lock.json, moves `[Unreleased]` into a
  * dated CHANGELOG section with compare links, regenerates the manifest, then
@@ -19,9 +21,11 @@ import { fileURLToPath } from "node:url";
 import {
   bumpVersion,
   compareSemver,
+  extractReleaseNotes,
   parseSemver,
   readFrameworkVersion,
   releaseChangelog,
+  releaseConsistencyProblems,
   setFrameworkVersion,
   setLockVersion,
   suggestBump,
@@ -41,11 +45,20 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const args = { target: null, date: null, dryRun: false, suggest: false };
+  const args = {
+    target: null,
+    date: null,
+    dryRun: false,
+    suggest: false,
+    check: null,
+    notes: null,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "--suggest") args.suggest = true;
+    else if (arg === "--check") args.check = argv[++i] ?? "";
+    else if (arg === "--notes") args.notes = argv[++i] ?? "";
     else if (arg === "--date") args.date = argv[++i] ?? null;
     else if (arg.startsWith("--date=")) args.date = arg.slice("--date=".length);
     else if (!arg.startsWith("-") && !args.target) args.target = arg;
@@ -81,6 +94,29 @@ const args = parseArgs(process.argv.slice(2));
 const changelog = fs.readFileSync(FILES.changelog, "utf8");
 const versionSource = fs.readFileSync(FILES.version, "utf8");
 const lockSource = fs.readFileSync(FILES.lock, "utf8");
+
+/** Accept `v1.2.3` (a tag name) as well as `1.2.3`. */
+const stripV = (value) => String(value).replace(/^v/, "");
+
+if (args.check !== null) {
+  const version = stripV(args.check);
+  const problems = releaseConsistencyProblems(version, {
+    versionSource,
+    lockSource,
+    changelog,
+  });
+  if (problems.length) fail(`tag v${version} does not match the tree:\n- ${problems.join("\n- ")}`);
+  console.log(`v${version}: FRAMEWORK_VERSION, framework.lock.json, and CHANGELOG.md agree`);
+  process.exit(0);
+}
+
+if (args.notes !== null) {
+  const version = stripV(args.notes);
+  const notes = extractReleaseNotes(changelog, version);
+  if (!notes) fail(`CHANGELOG.md has no entries for ${version}`);
+  process.stdout.write(`${notes}\n`);
+  process.exit(0);
+}
 
 const current = readFrameworkVersion(versionSource);
 const pending = unreleasedBody(changelog);

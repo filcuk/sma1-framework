@@ -6,6 +6,7 @@ import {
   extractReleaseNotes,
   parseSemver,
   releaseChangelog,
+  releaseConsistencyProblems,
   setFrameworkVersion,
   setLockVersion,
   suggestBump,
@@ -142,5 +143,36 @@ describe("version file edits", () => {
   it("sets frameworkVersion in the lock", () => {
     const lock = '{\n  "schemaVersion": 2,\n  "frameworkVersion": "1.0.0",\n  "components": ["*"]\n}\n';
     assert.match(setLockVersion(lock, "1.1.0"), /"frameworkVersion": "1\.1\.0"/);
+  });
+});
+
+describe('releaseConsistencyProblems', () => {
+  const versionSource = 'export const FRAMEWORK_VERSION = "1.0.0";\n';
+  const lockSource = '{ "frameworkVersion": "1.0.0" }';
+
+  it('is empty when version.js, the lock and the changelog agree', () => {
+    assert.deepEqual(
+      releaseConsistencyProblems('1.0.0', { versionSource, lockSource, changelog: CHANGELOG }),
+      []
+    );
+  });
+
+  it('reports each mismatch for a tag that does not match the tree', () => {
+    const problems = releaseConsistencyProblems('1.1.0', {
+      versionSource,
+      lockSource,
+      changelog: CHANGELOG,
+    });
+    assert.equal(problems.length, 3);
+    assert.match(problems[0], /FRAMEWORK_VERSION is 1\.0\.0/);
+    assert.match(problems[1], /frameworkVersion is 1\.0\.0/);
+    assert.match(problems[2], /no ## \[1\.1\.0\] section/);
+  });
+
+  it('rejects a non-SemVer tag', () => {
+    assert.match(
+      releaseConsistencyProblems('1.0', { versionSource, lockSource, changelog: CHANGELOG })[0],
+      /not SemVer/
+    );
   });
 });

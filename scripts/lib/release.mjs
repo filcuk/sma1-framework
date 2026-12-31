@@ -183,3 +183,35 @@ export function setLockVersion(source, version) {
   }
   return source.replace(pattern, `$1"${version}"`);
 }
+
+/**
+ * Problems that make `version` unsafe to publish from this tree (empty when
+ * consistent): FRAMEWORK_VERSION, framework.lock.json, and a CHANGELOG
+ * section with entries must all match.
+ * @param {string} version
+ * @param {{ versionSource: string, lockSource: string, changelog: string }} files
+ * @returns {string[]}
+ */
+export function releaseConsistencyProblems(version, { versionSource, lockSource, changelog }) {
+  const problems = [];
+  if (!parseSemver(version)) {
+    return [`tag version is not SemVer X.Y.Z: ${version}`];
+  }
+  const framework = readFrameworkVersion(versionSource);
+  if (framework !== version) {
+    problems.push(`app/version.js FRAMEWORK_VERSION is ${framework}, expected ${version}`);
+  }
+  let lockVersion = null;
+  try {
+    lockVersion = JSON.parse(lockSource).frameworkVersion ?? null;
+  } catch {
+    problems.push("framework.lock.json is not valid JSON");
+  }
+  if (lockVersion !== null && lockVersion !== version) {
+    problems.push(`framework.lock.json frameworkVersion is ${lockVersion}, expected ${version}`);
+  }
+  const notes = extractReleaseNotes(changelog, version);
+  if (notes === null) problems.push(`CHANGELOG.md has no ## [${version}] section`);
+  else if (!notes) problems.push(`CHANGELOG.md ## [${version}] section is empty`);
+  return problems;
+}

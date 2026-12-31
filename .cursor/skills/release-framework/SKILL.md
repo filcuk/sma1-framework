@@ -77,6 +77,7 @@ git tag -a "vX.Y.Z" -m "SMA1 Framework vX.Y.Z"
 ```
 
 - Do **not** push the tag unless the user asks.
+- Pushing the tag runs [`.github/workflows/release.yml`](../../../.github/workflows/release.yml): it checks the tag against `FRAMEWORK_VERSION`, the lock, and the CHANGELOG (`release:framework -- --check`), runs lint / test / verify, and creates the GitHub Release (title `SMA1 vX.Y.Z`; notes = the CHANGELOG section followed by GitHub’s generated PR list). An existing release for the tag is left unchanged. If the check fails, the tag points at the wrong commit — fix and re-tag before forks sync.
 - Do **not** skip the tag: untagged `FRAMEWORK_VERSION` values break `npm run sync:framework` fetch mode for forks.
 - If a version was published without a tag historically, create the annotated tag on the version-bump commit as soon as practical (example: `v0.9.0` → commit that set `FRAMEWORK_VERSION` to `0.9.0`).
 

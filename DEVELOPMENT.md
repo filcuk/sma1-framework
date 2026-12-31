@@ -32,7 +32,9 @@ npm run release:framework -- 1.2.0 --dry-run        # preview (also: major | min
 npm run release:framework -- 1.2.0                  # apply; optional --date YYYY-MM-DD
 ```
 
-It bumps `FRAMEWORK_VERSION` and `framework.lock.json`, moves `[Unreleased]` into a dated section with compare links, regenerates the manifest, and runs verify / lint / test. It never commits, tags, or pushes — it prints those commands. Judgement calls (version choice, catalogue lifecycle) live in the [`release-framework`](.cursor/skills/release-framework/SKILL.md) skill.
+It bumps `FRAMEWORK_VERSION` and `framework.lock.json`, moves `[Unreleased]` into a dated section with compare links, regenerates the manifest, and runs verify / lint / test. It never commits, tags, or pushes — it prints those commands.
+
+Pushing the `vX.Y.Z` tag runs `.github/workflows/release.yml` (framework repo only): it checks the tag matches `FRAMEWORK_VERSION`, the lock, and a CHANGELOG section (`npm run release:framework -- --check vX.Y.Z`), runs lint / test / verify, then creates the GitHub Release with that CHANGELOG section (`--notes X.Y.Z`) followed by GitHub’s generated PR list. A release that already exists for the tag is left alone. Judgement calls (version choice, catalogue lifecycle) live in the [`release-framework`](.cursor/skills/release-framework/SKILL.md) skill.
 
 ## README demo scroll capture
 

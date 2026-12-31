@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "1.0.0",
-  "generatedAt": "2026-12-31T16:49:09.598Z",
+  "generatedAt": "2026-12-31T16:51:40.802Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -1806,7 +1806,7 @@
       "sha256": "f3c4ec46e4607241e21db405a0d05e081911f868a2be20b3c00a6e402aba8243"
     },
     ".cursor/skills/init-app/SKILL.md": {
-      "sha256": "5da6c0e6fc2f81ea59d0cbf02edd847fee5027c5f13b1dc74fe265d97be87641"
+      "sha256": "12a7b9c27e7930b89de1b24075a498859440bc0f565eebbb35cfbc01b96ca88d"
     },
     ".cursor/skills/manage-color/SKILL.md": {
       "sha256": "8afa15dfbb71f6b4b867b1772ac5cdad73de2921f7ca1217a4bacb7d74b79f7a"
@@ -1818,7 +1818,7 @@
       "sha256": "b108c4b9ad0512306e8bb268572b3f4d9622688a0bc153ed0bdc0fbafe5bc747"
     },
     ".cursor/skills/release-framework/SKILL.md": {
-      "sha256": "8f62e4af357e1ab9ed0b230a16f0ebc590fe593fd4683be5b76e8070a67de5f2"
+      "sha256": "43e552144cadaf2669e87c286a8324d2d458ac3c158247910147f49f647b4531"
     },
     ".cursor/skills/restore-component/SKILL.md": {
       "sha256": "6f2df9010820410a9c5a130fbb9d15dae8cac892a2cd6399a0f37bc963adf871"
