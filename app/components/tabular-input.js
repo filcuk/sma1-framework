@@ -183,6 +183,24 @@ export function detectColumnType(values) {
   return "text";
 }
 
+const SUPPORTS_FIELD_SIZING =
+  typeof CSS !== "undefined" &&
+  typeof CSS.supports === "function" &&
+  CSS.supports("field-sizing", "content");
+
+/**
+ * Grow a multi-line text cell to its content where CSS `field-sizing` is
+ * unavailable (the CSS min-height still applies). No-op otherwise.
+ * @param {HTMLInputElement | HTMLTextAreaElement} cell
+ */
+function autosizeTextCell(cell) {
+  if (SUPPORTS_FIELD_SIZING || !(cell instanceof HTMLTextAreaElement)) return;
+  if (!cell.isConnected) return;
+  cell.style.height = "auto";
+  const borders = cell.offsetHeight - cell.clientHeight;
+  cell.style.height = `${cell.scrollHeight + borders}px`;
+}
+
 /**
  * Parse Excel-style TSV clipboard text into a rectangular string matrix.
  *
@@ -967,7 +985,15 @@ export function initTabularInput(
       return toggleEl;
     }
 
-    const input = document.createElement("input");
+    // Text cells are single-row textareas so values can hold line breaks
+    // (Shift+Enter / Alt+Enter, or a pasted multi-line Excel cell). Number
+    // cells stay `<input type="text">` so arrow keys can walk the caret
+    // through digits; type="number" hides the caret position from scripts.
+    const isNumber = column.type === "number";
+    /** @type {HTMLInputElement | HTMLTextAreaElement} */
+    const input = isNumber
+      ? document.createElement("input")
+      : document.createElement("textarea");
     input.className = "input tabular-input-cell";
     input.disabled = isDisabled;
     input.dataset.tabularInputCell = "";
@@ -975,14 +1001,16 @@ export function initTabularInput(
     input.dataset.columnId = column.id;
     input.setAttribute("aria-label", `${column.label}, row ${rowIndex + 1}`);
 
-    // Number cells stay type="text" so arrow keys can walk the caret through
-    // digits; type="number" hides the caret position from scripts.
-    input.type = "text";
-    input.value = value === null || value === undefined ? "" : String(value);
-    if (column.type === "number") {
+    if (input instanceof HTMLInputElement) {
+      input.type = "text";
       input.inputMode = "decimal";
       input.classList.add("tabular-input-cell--number");
+    } else {
+      input.rows = 1;
+      input.setAttribute("wrap", "off");
+      input.classList.add("tabular-input-cell--text");
     }
+    input.value = value === null || value === undefined ? "" : String(value);
 
     let numberDraft = input.value;
 
@@ -1010,6 +1038,7 @@ export function initTabularInput(
         }
       } else {
         row.cells[column.id] = input.value;
+        autosizeTextCell(input);
       }
       emit("input");
     });
@@ -1025,8 +1054,18 @@ export function initTabularInput(
     });
 
     input.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" || event.shiftKey) return;
+      if (event.key !== "Enter" || event.isComposing) return;
+      // Shift+Enter: native line break in text cells (no-op in number cells).
+      if (event.shiftKey) return;
       event.preventDefault();
+      if (event.altKey) {
+        // Alt+Enter: Excel's in-cell line break.
+        if (input instanceof HTMLTextAreaElement && !isDisabled) {
+          input.setRangeText("\n", input.selectionStart, input.selectionEnd, "end");
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        return;
+      }
       const nextRow = rows[rowIndex + 1];
       if (!nextRow) return;
       const next = tbodyEl.querySelector(
@@ -1416,6 +1455,11 @@ export function initTabularInput(
     });
 
     tbodyEl.append(createAddRowFooter());
+    if (!SUPPORTS_FIELD_SIZING) {
+      for (const cell of tbodyEl.querySelectorAll("textarea.tabular-input-cell")) {
+        autosizeTextCell(/** @type {HTMLTextAreaElement} */ (cell));
+      }
+    }
     scheduleBreakoutSync();
   }
 
@@ -1937,13 +1981,29 @@ export function initTabularInput(
     if (!(cell instanceof HTMLElement)) return;
 
     // Left/right move the caret until it reaches an edge, then move cells.
-    if (active instanceof HTMLInputElement && active.type === "text") {
+    // Up/down in a multi-line text cell move between its lines first.
+    if (
+      active instanceof HTMLTextAreaElement ||
+      (active instanceof HTMLInputElement && active.type === "text")
+    ) {
       const start = active.selectionStart;
       const end = active.selectionEnd;
       if (typeof start === "number" && typeof end === "number") {
         const len = active.value.length;
         if (event.key === "ArrowLeft" && (start !== 0 || end !== 0)) return;
         if (event.key === "ArrowRight" && (start !== len || end !== len)) {
+          return;
+        }
+        if (
+          event.key === "ArrowUp" &&
+          active.value.slice(0, start).includes("\n")
+        ) {
+          return;
+        }
+        if (
+          event.key === "ArrowDown" &&
+          active.value.slice(end).includes("\n")
+        ) {
           return;
         }
       }
@@ -1984,12 +2044,16 @@ export function initTabularInput(
     event.preventDefault();
     next.focus();
     if (
-      next instanceof HTMLInputElement &&
-      next.type !== "checkbox" &&
+      (next instanceof HTMLTextAreaElement ||
+        (next instanceof HTMLInputElement && next.type !== "checkbox")) &&
       typeof next.setSelectionRange === "function"
     ) {
       // Left → start (so further Left can leave); right/up/down → end.
-      const pos = event.key === "ArrowLeft" ? 0 : next.value.length;
+      // Down into a multi-line cell starts on its first line.
+      const toStart =
+        event.key === "ArrowLeft" ||
+        (event.key === "ArrowDown" && next.value.includes("\n"));
+      const pos = toStart ? 0 : next.value.length;
       try {
         next.setSelectionRange(pos, pos);
       } catch {

@@ -3440,7 +3440,9 @@ Editable data grid for collecting rows of typed values. Mount an empty `.tabular
 **Keyboard**
 
 - **Tab / Shift+Tab** move through header controls and each row's cells, then that row's **delete** button, then the next row; **move row** (up/down) controls come after the data.
-- **Arrow keys** move between body cells (left/right are caret-edge-aware in text and number fields; up/down always change row).
+- **Arrow keys** move between body cells (left/right are caret-edge-aware in text and number fields; up/down change row, except inside a multi-line text cell, where they move between its lines first).
+- **Enter** moves to the same column in the next row. **Shift+Enter** or **Alt+Enter** inserts a line break in a text cell.
+- Text cells are single-row `<textarea>` elements that grow with their line breaks (no soft wrap; CSS `field-sizing: content`, with a JS autosize fallback). Values may contain `\n`; **Copy** quotes them for Excel.
 - Number cells are text inputs with `inputmode="decimal"` so the caret can walk digits; non-numeric keystrokes are rejected, in-progress drafts (`-`, `1,`, `1.`, `1e-`) are allowed, and the value is normalized on blur. Arrow up/down never steps the value.
 
 ```html

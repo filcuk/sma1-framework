@@ -11,6 +11,7 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 ### Added
 
 - Tabular input: **Ctrl/Cmd+Shift+V** in a cell inserts the raw clipboard text into that cell instead of parsing it as a table.
+- Tabular input text cells hold multi-line values: they are now single-row `<textarea>` elements that grow with their line breaks. **Shift+Enter** / **Alt+Enter** insert a line break (Enter still moves down), and Up / Down move between a cell's lines before changing row. Number and logical cells are unchanged. Fork CSS or scripts that target text cells as `input.tabular-input-cell` should use `.tabular-input-cell--text` (or `[data-tabular-input-cell]`).
 
 ### Fixed
 
