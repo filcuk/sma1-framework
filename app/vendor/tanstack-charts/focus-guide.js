@@ -10,126 +10,140 @@ import {
 } from "./mark.js";
 import { valueKey } from "./scales.js";
 function focusGuideX(source, options) {
-  return focusGuide(source, options, "x");
+  return focusGuide(
+    source,
+    options,
+    "x"
+  );
 }
 function focusGuideY(source, options) {
-  return focusGuide(source, options, "y");
+  return focusGuide(
+    source,
+    options,
+    "y"
+  );
 }
 function focusGuide(source, options, orientation) {
+  const xScale = options.xScale ?? "x";
+  const yScale = options.yScale ?? "y";
   const data = Array.isArray(source) ? source : Array.from(source);
   const xRule = options.xRule === void 0 ? orientation === "x" ? {} : false : options.xRule;
   const yRule = options.yRule === void 0 ? orientation === "y" ? {} : false : options.yRule;
-  const mark = createMark(({ markIndex }) => {
-    const id = options.id ?? `focus-guide-${orientation}-${markIndex}`;
-    const xValues = channelValues(data, options.x, () => void 0);
-    const yValues = channelValues(data, options.y, () => void 0);
-    const zValues = channelValues(data, options.z, () => null);
-    const keys = inferredKeyValues(data, options.key, {
-      groups: zValues,
-      candidates: [xValues, yValues],
-      markId: id,
-      warningIdentity: options
-    });
-    const renderCandidates = (context) => {
-      const nodes = [];
-      const points = [];
-      const labels = [];
-      data.forEach((datum, datumIndex) => {
-        const xValue = xValues[datumIndex];
-        const yValue = yValues[datumIndex];
-        if (!isChartValue(xValue) || !isChartValue(yValue)) return;
-        const group = zValues[datumIndex];
-        const normalizedGroup = isChartKey(group) ? group : null;
-        const candidateKey = `${id}:${valueKey(normalizedGroup)}:${valueKey(keys[datumIndex])}`;
-        const color = context.theme.foreground;
-        const x = context.scales.x.map(xValue);
-        const y = context.scales.y.map(yValue);
-        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-        const point = {
-          key: `${candidateKey}:point`,
-          markId: id,
-          group: normalizedGroup,
-          groupLabel: normalizedGroup === null ? id : String(normalizedGroup),
-          datum,
-          datumIndex,
-          xValue,
-          yValue,
-          x,
-          y,
-          color
-        };
-        const guide = createGuideNodes({
-          id,
-          classPrefix: "ts-chart__focus-guide",
-          chart: context.chart,
-          x: point.x,
-          y: point.y,
-          xRule: xRule === false ? false : { style: ruleStyle(xRule, datum, datumIndex, data, context) },
-          yRule: yRule === false ? false : { style: ruleStyle(yRule, datum, datumIndex, data, context) },
-          marker: resolveMarker(
-            options.marker,
-            datum,
-            datumIndex,
-            data,
-            context
-          ),
-          xLabel: resolveLabel(
-            options.xLabel,
-            point.xValue,
-            point,
-            datum,
-            datumIndex,
-            data,
-            context
-          ),
-          yLabel: resolveLabel(
-            options.yLabel,
-            point.yValue,
-            point,
-            datum,
-            datumIndex,
-            data,
-            context
-          ),
-          measureText: context.layout.measureText
-        });
-        labels.push(...guide.labels);
-        nodes.push({
-          kind: "group",
-          key: candidateKey,
-          className: "ts-chart__focus-guide-candidate",
-          ariaHidden: true,
-          focusCandidateIndex: points.length,
-          children: guide.nodes
-        });
-        points.push(point);
+  const mark = createMark(
+    ({ markIndex }) => {
+      const id = options.id ?? `focus-guide-${orientation}-${markIndex}`;
+      const xValues = channelValues(data, options.x, () => void 0);
+      const yValues = channelValues(data, options.y, () => void 0);
+      const zValues = channelValues(data, options.z, () => null);
+      const keys = inferredKeyValues(data, options.key, {
+        groups: zValues,
+        candidates: [xValues, yValues],
+        markId: id,
+        warningIdentity: options
       });
-      return { nodes, points, labels };
-    };
-    return {
-      id,
-      channels: {
-        x: { scale: "x", values: xValues.filter(isChartValue) },
-        y: { scale: "y", values: yValues.filter(isChartValue) }
-      },
-      layoutLabels: (context) => renderCandidates(context).labels,
-      render: (context) => {
-        const rendered = renderCandidates(context);
-        return {
-          nodes: [
-            {
-              kind: "group",
-              key: id,
-              className: `ts-chart__focus-guide ts-chart__focus-guide-${orientation}`,
-              ariaHidden: true,
-              children: rendered.nodes
-            }
-          ],
-          points: rendered.points
-        };
-      }
-    };
-  }, options.motion);
+      const renderCandidates = (context) => {
+        const nodes = [];
+        const points = [];
+        const labels = [];
+        data.forEach((datum, datumIndex) => {
+          const xValue = xValues[datumIndex];
+          const yValue = yValues[datumIndex];
+          if (!isChartValue(xValue) || !isChartValue(yValue)) return;
+          const group = zValues[datumIndex];
+          const normalizedGroup = isChartKey(group) ? group : null;
+          const candidateKey = `${id}:${valueKey(normalizedGroup)}:${valueKey(keys[datumIndex])}`;
+          const color = context.theme.foreground;
+          const x = context.scales[xScale].map(xValue);
+          const y = context.scales[yScale].map(yValue);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+          const point = {
+            key: `${candidateKey}:point`,
+            markId: id,
+            group: normalizedGroup,
+            groupLabel: normalizedGroup === null ? id : String(normalizedGroup),
+            datum,
+            datumIndex,
+            xValue,
+            yValue,
+            x,
+            y,
+            color
+          };
+          const guide = createGuideNodes({
+            id,
+            classPrefix: "ts-chart__focus-guide",
+            chart: context.chart,
+            x: point.x,
+            y: point.y,
+            xRule: xRule === false ? false : { style: ruleStyle(xRule, datum, datumIndex, data, context) },
+            yRule: yRule === false ? false : { style: ruleStyle(yRule, datum, datumIndex, data, context) },
+            marker: resolveMarker(
+              options.marker,
+              datum,
+              datumIndex,
+              data,
+              context
+            ),
+            xLabel: resolveLabel(
+              options.xLabel,
+              point.xValue,
+              point,
+              datum,
+              datumIndex,
+              data,
+              context
+            ),
+            yLabel: resolveLabel(
+              options.yLabel,
+              point.yValue,
+              point,
+              datum,
+              datumIndex,
+              data,
+              context
+            ),
+            measureText: context.layout.measureText
+          });
+          labels.push(...guide.labels);
+          nodes.push({
+            kind: "group",
+            key: candidateKey,
+            className: "ts-chart__focus-guide-candidate",
+            ariaHidden: true,
+            focusCandidateIndex: points.length,
+            children: guide.nodes
+          });
+          points.push(point);
+        });
+        return { nodes, points, labels };
+      };
+      return {
+        id,
+        channels: {
+          x: { scale: xScale, values: xValues.filter(isChartValue) },
+          y: { scale: yScale, values: yValues.filter(isChartValue) }
+        },
+        layoutLabels: (context) => renderCandidates(context).labels,
+        render: (context) => {
+          const rendered = renderCandidates(context);
+          return {
+            nodes: [
+              {
+                kind: "group",
+                key: id,
+                className: `ts-chart__focus-guide ts-chart__focus-guide-${orientation}`,
+                ariaHidden: true,
+                children: rendered.nodes
+              }
+            ],
+            points: rendered.points
+          };
+        }
+      };
+    },
+    options.motion,
+    options.renderer
+  );
   return whenFocused(mark, {
     match: options.match ?? "primary",
     retarget: true

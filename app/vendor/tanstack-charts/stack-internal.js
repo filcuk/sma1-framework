@@ -1,6 +1,5 @@
 import {
   stack as d3Stack,
-  stackOffsetDiverging,
   stackOffsetExpand,
   stackOffsetNone,
   stackOffsetSilhouette,
@@ -50,7 +49,7 @@ function stackExtents(input, options = {}) {
   const series = orderedSeries(input, seriesInput, options.order);
   if (options.reverse && !insideOut) series.reverse();
   const identities = series.map(valueKey);
-  const offset = options.anchor ? stackOffsetNone : options.offset === "normalize" ? stackOffsetExpand : options.offset === "center" ? stackOffsetSilhouette : options.offset === "wiggle" ? stackOffsetWiggle : stackOffsetDiverging;
+  const offset = options.anchor ? stackOffsetNone : options.offset === "normalize" ? stackOffsetExpand : options.offset === "center" ? stackOffsetSilhouette : options.offset === "wiggle" ? stackOffsetWiggle : stackOffsetDivergingZeroAware;
   const generator = d3Stack().keys(identities).value((row, key) => row[key] ?? 0).offset(offset);
   if (insideOut) {
     generator.order(
@@ -72,6 +71,40 @@ function stackExtents(input, options = {}) {
     });
   });
   return output;
+}
+function stackOffsetDivergingZeroAware(series, order) {
+  if (series.length === 0) return;
+  const negativeSide = series.map((values) => {
+    let negative = false;
+    let positive = false;
+    for (const [start, end] of values) {
+      const value = end - start;
+      if (value < 0) negative = true;
+      else if (value > 0) positive = true;
+    }
+    return negative && !positive;
+  });
+  const positionCount = series[order[0]].length;
+  for (let position = 0; position < positionCount; position += 1) {
+    let positiveBaseline = 0;
+    let negativeBaseline = 0;
+    for (const seriesIndex of order) {
+      const extent = series[seriesIndex][position];
+      const value = extent[1] - extent[0];
+      if (value > 0) {
+        extent[0] = positiveBaseline;
+        extent[1] = positiveBaseline += value;
+      } else if (value < 0) {
+        extent[1] = negativeBaseline;
+        extent[0] = negativeBaseline += value;
+      } else if (value === 0) {
+        extent[0] = extent[1] = negativeSide[seriesIndex] ? negativeBaseline : positiveBaseline;
+      } else {
+        extent[0] = 0;
+        extent[1] = value;
+      }
+    }
+  }
 }
 function resolveAnchorFraction(options) {
   const anchor = options.anchor;

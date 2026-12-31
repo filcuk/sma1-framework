@@ -1,4 +1,4 @@
-import { measureSceneLabelBounds } from "./guide-layout.js";
+import { measureSceneLabelBounds, physicalTextAnchor } from "./guide-layout.js";
 import { valueKey } from "./scales.js";
 function resolveCrosshairGuide(context) {
   const { scene, guide, focus, cursor } = context;
@@ -209,7 +209,7 @@ function resolveFocusGuide(scene, guide, target) {
                 target.yValue,
                 guide.y.label.format
               ),
-              anchor: "end",
+              anchor: physicalTextAnchor("right", guide.direction),
               baseline: "middle",
               fontSize: guide.y.label.fontSize,
               fontWeight: guide.y.label.fontWeight,

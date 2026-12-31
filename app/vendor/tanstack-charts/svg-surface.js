@@ -1,9 +1,18 @@
 import { reconcileChartSvg, reconcileChartSvgFragment } from "./reconcile.js";
 import { renderChartSvg } from "./svg.js";
-import { focusedNodeKeys, resolveFocusScene } from "./focus-layer.js";
+import {
+  focusedNodeKeys,
+  resolveFocusScene,
+  selectedFocusChildren
+} from "./focus-layer.js";
+import { isDefaultFocusLayer } from "./default-focus-internal.js";
+import { withSvgRenderChildren } from "./svg-render-context-internal.js";
 import { resolveFocusGuides } from "./focus-presentation.js";
 import { renderFocusGuideLayer } from "./svg-renderer.js";
-import { renderFocusGuideLayerWithRenderer } from "./svg-focus-guide-serializer.js";
+import {
+  renderFocusGuideLayerWithRenderer,
+  renderSvgFocusLayerWithRenderer
+} from "./svg-focus-guide-serializer.js";
 import {
   detachSvgFocusGuideLayers,
   ensureSvgFocusGuideLayer,
@@ -17,7 +26,7 @@ import { svgClientToScene } from "./svg-coordinates.js";
 function createSvgChartRenderer(renderSvg = renderChartSvg) {
   const renderer = {
     id: "svg",
-    prerender: renderSvg,
+    prerender: (scene, options) => renderWithFocus(scene, options, null, renderSvg),
     mount(container) {
       let cancelAnimation = () => {
       };
@@ -28,6 +37,8 @@ function createSvgChartRenderer(renderSvg = renderChartSvg) {
       let stateTransition;
       let markStatePainted = false;
       let retargetedFocus = false;
+      let currentFocus = null;
+      let eagerFocus = false;
       const svgElement = () => {
         const svg = container.querySelector("svg.ts-chart");
         if (!svg) {
@@ -37,8 +48,22 @@ function createSvgChartRenderer(renderSvg = renderChartSvg) {
         }
         return svg;
       };
+      const prepareAnimatedFocus = () => {
+        if (eagerFocus) return;
+        eagerFocus = true;
+        if (!scene || !renderOptions) return;
+        paintSvgFocus(
+          svgElement(),
+          scene,
+          currentFocus,
+          renderOptions,
+          renderSvg,
+          "all"
+        );
+      };
       const surface = {
         renderer,
+        supportsStateFocus: true,
         get element() {
           return svgElement();
         },
@@ -46,6 +71,7 @@ function createSvgChartRenderer(renderSvg = renderChartSvg) {
           const viewportMoved = Boolean(
             scene && viewportTranslationChanged(scene, nextScene)
           );
+          if (options.animation) prepareAnimatedFocus();
           cancelAnimation();
           cancelFocusAnimation();
           cancelFocusAnimation = () => {
@@ -54,7 +80,7 @@ function createSvgChartRenderer(renderSvg = renderChartSvg) {
           const focusGuideLayers = retainsFocusGuideLayers ? detachSvgFocusGuideLayers(svgElement()) : {};
           cancelAnimation = reconcileChartSvg(
             container,
-            renderSvg(nextScene, options),
+            eagerFocus ? renderSvg(nextScene, options) : renderWithFocus(nextScene, options, currentFocus, renderSvg),
             viewportMoved ? void 0 : options.animation
           );
           if (retainsFocusGuideLayers) {
@@ -75,11 +101,21 @@ function createSvgChartRenderer(renderSvg = renderChartSvg) {
         clientToScene(scene2, clientX, clientY) {
           return svgClientToScene(svgElement(), scene2, clientX, clientY);
         },
-        paintFocus(focus, pointer, cursor) {
+        paintFocus(focus, pointer, cursor, options) {
           if (!scene || !renderOptions) return;
-          const state = resolveMarkStateScene(scene, focus, pointer);
+          const state = resolveMarkStateScene(
+            scene,
+            focus,
+            pointer,
+            options?.stateFocus
+          );
           const resolved = resolveFocusScene(state.scene, focus);
           const previousTransition = stateTransition;
+          const transition = resolveMarkStateTransition(
+            state.transition ?? previousTransition,
+            container
+          );
+          if (transition) prepareAnimatedFocus();
           if (resolved.scene !== scene || markStatePainted || retargetedFocus || previousTransition) {
             cancelFocusAnimation();
             cancelFocusAnimation = () => {
@@ -88,18 +124,28 @@ function createSvgChartRenderer(renderSvg = renderChartSvg) {
             cancelAnimation();
             cancelAnimation = reconcileChartSvg(
               container,
-              renderSvg(resolved.scene, renderOptions),
-              resolveMarkStateTransition(
-                state.transition ?? previousTransition,
-                container
-              )
+              eagerFocus ? renderSvg(resolved.scene, renderOptions) : renderWithFocus(
+                resolved.scene,
+                renderOptions,
+                focus,
+                renderSvg
+              ),
+              transition
             );
             restoreSvgFocusGuideLayers(svgElement(), focusGuideLayers);
           }
           retargetedFocus = resolved.retargeted;
-          markStatePainted = Boolean(focus && state.scene !== scene);
-          stateTransition = focus ? state.transition ?? previousTransition : void 0;
-          paintSvgFocus(svgElement(), resolved.scene, focus);
+          markStatePainted = state.scene !== scene;
+          stateTransition = state.scene !== scene ? state.transition ?? previousTransition : void 0;
+          currentFocus = focus;
+          paintSvgFocus(
+            svgElement(),
+            resolved.scene,
+            focus,
+            renderOptions,
+            renderSvg,
+            !eagerFocus
+          );
           cancelFocusAnimation();
           cancelFocusAnimation = paintSvgFocusGuides(
             svgElement(),
@@ -123,26 +169,54 @@ function createSvgChartRenderer(renderSvg = renderChartSvg) {
   return renderer;
 }
 const svgChartRenderer = createSvgChartRenderer();
-function paintSvgFocus(svg, scene, focus) {
+function paintSvgFocus(svg, scene, focus, options, renderSvg, deferDefaultFocus) {
   const sceneLayers = collectFocusLayers(scene.nodes);
   const elements = svg.querySelectorAll(
     "[data-ts-focus-layer]:not([data-ts-focus-guide-layer])"
   );
   elements.forEach((element, index) => {
     const layer = sceneLayers[index];
+    if (layer && deferDefaultFocus && isDefaultFocusLayer(layer)) {
+      const children = deferDefaultFocus === "all" ? layer.children : focus ? selectedFocusChildren(layer, focus) : [];
+      const existing = [...element.children].filter(
+        (child) => child.localName === "circle"
+      );
+      if (existing.length !== children.length || existing.some(
+        (child, index2) => child.getAttribute("data-ts-key") !== children[index2]?.key
+      )) {
+        reconcileChartSvgFragment(
+          element,
+          renderSvgFocusLayerWithRenderer(
+            svg,
+            scene,
+            { ...layer, children },
+            options,
+            renderSvg
+          )
+        );
+      }
+    }
     const visible = layer ? focusedNodeKeys(layer, focus) : /* @__PURE__ */ new Set();
     element.setAttribute(
       "visibility",
       focus && visible.size ? "visible" : "hidden"
     );
     element.querySelectorAll("[data-ts-key]").forEach((child) => {
+      if (child.localName === "defs") return;
       const key = child.dataset.tsKey;
-      child.setAttribute(
-        "visibility",
-        key && visible.has(key) ? "visible" : "hidden"
-      );
+      const visibility = key && visible.has(key) ? "visible" : "hidden";
+      if (child.getAttribute("visibility") !== visibility) {
+        child.setAttribute("visibility", visibility);
+      }
     });
   });
+}
+function renderWithFocus(scene, options, focus, renderSvg) {
+  return withSvgRenderChildren(
+    options,
+    (layer) => isDefaultFocusLayer(layer) ? focus ? selectedFocusChildren(layer, focus) : [] : void 0,
+    () => renderSvg(scene, options)
+  );
 }
 function paintSvgFocusGuides(svg, scene, focus, pointer, cursor, renderOptions, renderSvg) {
   const presentation = resolveFocusGuides(scene, focus, pointer, cursor);

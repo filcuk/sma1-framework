@@ -27,7 +27,7 @@
  *   }
  *
  * Refresh vendor (maintainer):
- *   1. `npm pack @tanstack/charts@0.9.0` — copy `package/dist/*.js` and
+ *   1. `npm pack @tanstack/charts@<version>` — copy `package/dist/*.js` and
  *      `package/dist/scales/*.js` into `app/vendor/tanstack-charts/` (omit
  *      framework adapter folders and `.d.ts`).
  *   2. Download self-contained bundles:
@@ -41,7 +41,7 @@ import { mountChart } from "../vendor/tanstack-charts/dom.js";
 import { APP_CONFIG } from "../config.js";
 
 /** @type {const} */
-export const TANSTACK_CHARTS_VERSION = "0.9.0";
+export const TANSTACK_CHARTS_VERSION = "1.7.2";
 
 /** @type {const} */
 export const D3_SCALE_VERSION = "4.0.2";

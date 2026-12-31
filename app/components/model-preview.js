@@ -75,7 +75,7 @@ import { createOrbitHomeAnim, tickOrbitHomeAnim } from "../utils/orbit-home.js";
 import { initDropdown } from "./dropdown.js";
 
 /** @type {const} */
-export const THREE_VERSION = "0.185.1";
+export const THREE_VERSION = "0.188.0";
 
 /** @typedef {"shaded" | "wireframe" | "ghosted" | "xray" | "arctic"} ModelRenderingMode */
 

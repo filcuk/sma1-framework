@@ -16,6 +16,10 @@ import {
 } from "./hierarchy-flat-internal.js";
 import { channelValues, isChartKey, markStates, visualValue } from "./mark.js";
 import { createMarkWithScaleValues } from "./mark-with-scale-values.js";
+import {
+  markStatesMayUseCornerRadii,
+  resolveSceneRectRadius
+} from "./rect-radius-state-internal.js";
 import { valueKey } from "./scales.js";
 function treemap(source, options) {
   const hierarchyOptions = options.path !== void 0 ? { path: options.path, delimiter: options.delimiter } : {
@@ -59,141 +63,149 @@ function treemap(source, options) {
   assertNonnegativeFinite(paddingOuter, "paddingOuter");
   const inset = options.inset ?? 0.75;
   const labelPadding = options.labelPadding ?? 4;
+  const stateMayUseCornerRadii = markStatesMayUseCornerRadii(options.states);
   assertNonnegativeFinite(inset, "inset");
   assertNonnegativeFinite(labelPadding, "labelPadding");
-  return createMarkWithScaleValues(({ markIndex }) => {
-    const id = options.id ?? `treemap-${markIndex}`;
-    return {
-      id,
-      channels: {},
-      seriesFromColor: options.color !== void 0,
-      resolveLayout: ({ chart, layout }) => {
-        const root = hierarchy.root.copy();
-        const laidOut = configureLayout(
-          createTreemapLayout(),
-          chart.width,
-          chart.height,
-          method,
-          ratio,
-          options.round ?? false,
-          paddingInner,
-          paddingOuter
-        )(root);
-        const leaves = laidOut.leaves();
-        assertLayoutCoordinates(leaves, chart.width, chart.height);
-        const cells = leaves.map((node) => materializeCell(node, chart.x, chart.y)).filter((cell) => cell.x1 > cell.x0 && cell.y1 > cell.y0);
-        const nodes = cells.map((cell) => cell.node);
-        const colorValues = channelValues(nodes, options.color, () => null);
-        const labels = materializeLabels(
-          cells,
-          options.label,
-          options.labelFontSize ?? 11,
-          options.labelFontWeight,
-          inset,
-          labelPadding,
-          layout.measureText,
-          id
-        );
-        return {
-          channels: {
-            color: {
-              scale: "color",
-              values: colorValues.filter(isChartKey)
-            }
-          },
-          states: markStates(nodes, options.states),
-          render: ({ color: resolveColor, theme }) => {
-            const points = [];
-            const children = [];
-            cells.forEach((cell, nodeIndex) => {
-              const node = cell.node;
-              const colorValue = colorValues[nodeIndex];
-              const fallback = resolveColor(
-                isChartKey(colorValue) ? colorValue : null
-              );
-              const fill = visualValue(
-                options.fill,
-                node,
-                nodeIndex,
-                nodes,
-                fallback
-              );
-              const key = `${id}:node:${valueKey(node.id)}`;
-              const group = isChartKey(colorValue) ? colorValue : null;
-              const point = {
-                key,
-                markId: id,
-                group,
-                groupLabel: group === null ? id : String(group),
-                datum: node,
-                datumIndex: nodeIndex,
-                xValue: node.id,
-                yValue: node.value,
-                x: cell.x,
-                y: cell.y,
-                color: fill
-              };
-              points.push(point);
-              children.push({
-                kind: "rect",
-                key,
-                x: cell.x0 + inset,
-                y: cell.y0 + inset,
-                width: Math.max(0, cell.x1 - cell.x0 - inset * 2),
-                height: Math.max(0, cell.y1 - cell.y0 - inset * 2),
-                radius: options.radius,
-                inset,
-                insetAxis: "xy",
-                interaction: { point },
-                style: {
-                  fill,
-                  fillOpacity: options.fillOpacity,
-                  stroke: options.stroke === void 0 ? void 0 : visualValue(
-                    options.stroke,
-                    node,
-                    nodeIndex,
-                    nodes,
-                    fallback
-                  ),
-                  strokeOpacity: options.strokeOpacity,
-                  strokeWidth: options.strokeWidth
-                }
-              });
-              const label = labels.get(node.id);
-              if (label) {
+  return createMarkWithScaleValues(
+    ({ markIndex }) => {
+      const id = options.id ?? `treemap-${markIndex}`;
+      return {
+        id,
+        channels: {},
+        seriesFromColor: options.color !== void 0,
+        resolveLayout: ({ chart, layout }) => {
+          const root = hierarchy.root.copy();
+          const laidOut = configureLayout(
+            createTreemapLayout(),
+            chart.width,
+            chart.height,
+            method,
+            ratio,
+            options.round ?? false,
+            paddingInner,
+            paddingOuter
+          )(root);
+          const leaves = laidOut.leaves();
+          assertLayoutCoordinates(leaves, chart.width, chart.height);
+          const cells = leaves.map((node) => materializeCell(node, chart.x, chart.y)).filter((cell) => cell.x1 > cell.x0 && cell.y1 > cell.y0);
+          const nodes = cells.map((cell) => cell.node);
+          const colorValues = channelValues(nodes, options.color, () => null);
+          const labels = materializeLabels(
+            cells,
+            options.label,
+            options.labelFontSize ?? 11,
+            options.labelFontWeight,
+            inset,
+            labelPadding,
+            layout.measureText,
+            id
+          );
+          return {
+            channels: {
+              color: {
+                scale: "color",
+                values: colorValues.filter(isChartKey)
+              }
+            },
+            states: markStates(nodes, options.states),
+            render: ({ color: resolveColor, theme }) => {
+              const points = [];
+              const children = [];
+              cells.forEach((cell, nodeIndex) => {
+                const node = cell.node;
+                const colorValue = colorValues[nodeIndex];
+                const fallback = resolveColor(
+                  isChartKey(colorValue) ? colorValue : null
+                );
+                const fill = visualValue(
+                  options.fill,
+                  node,
+                  nodeIndex,
+                  nodes,
+                  fallback
+                );
+                const key = `${id}:node:${valueKey(node.id)}`;
+                const group = isChartKey(colorValue) ? colorValue : null;
+                const point = {
+                  key,
+                  markId: id,
+                  group,
+                  groupLabel: group === null ? id : String(group),
+                  datum: node,
+                  datumIndex: nodeIndex,
+                  xValue: node.id,
+                  yValue: node.value,
+                  x: cell.x,
+                  y: cell.y,
+                  color: fill
+                };
+                points.push(point);
                 children.push({
-                  ...label,
-                  key: `${key}:label`,
-                  pointOwner: point,
+                  kind: "rect",
+                  key,
+                  x: cell.x0 + inset,
+                  y: cell.y0 + inset,
+                  width: Math.max(0, cell.x1 - cell.x0 - inset * 2),
+                  height: Math.max(0, cell.y1 - cell.y0 - inset * 2),
+                  ...resolveSceneRectRadius(
+                    options.radius,
+                    stateMayUseCornerRadii
+                  ),
+                  inset,
+                  insetAxis: "xy",
+                  interaction: { point },
                   style: {
-                    fill: visualValue(
-                      options.labelFill,
+                    fill,
+                    fillOpacity: options.fillOpacity,
+                    stroke: options.stroke === void 0 ? void 0 : visualValue(
+                      options.stroke,
                       node,
                       nodeIndex,
                       nodes,
-                      theme.foreground
-                    )
+                      fallback
+                    ),
+                    strokeOpacity: options.strokeOpacity,
+                    strokeWidth: options.strokeWidth
                   }
                 });
-              }
-            });
-            return {
-              nodes: [
-                {
-                  kind: "group",
-                  key: id,
-                  className: "ts-chart__treemap ts-chart__rect ts-chart__text",
-                  ariaHidden: true,
-                  children
+                const label = labels.get(node.id);
+                if (label) {
+                  children.push({
+                    ...label,
+                    key: `${key}:label`,
+                    pointOwner: point,
+                    style: {
+                      fill: visualValue(
+                        options.labelFill,
+                        node,
+                        nodeIndex,
+                        nodes,
+                        theme.foreground
+                      )
+                    }
+                  });
                 }
-              ],
-              points
-            };
-          }
-        };
-      }
-    };
-  }, options.motion);
+              });
+              return {
+                nodes: [
+                  {
+                    kind: "group",
+                    key: id,
+                    className: "ts-chart__treemap ts-chart__rect ts-chart__text",
+                    ariaHidden: true,
+                    children
+                  }
+                ],
+                points
+              };
+            }
+          };
+        }
+      };
+    },
+    options.motion,
+    options.renderer
+  );
 }
 function configureLayout(layout, width, height, method, ratio, round, paddingInner, paddingOuter) {
   const tile = typeof method === "function" ? method : method === "squarify" ? treemapSquarify.ratio(ratio) : method === "binary" ? treemapBinary : method === "dice" ? treemapDice : method === "slice" ? treemapSlice : treemapSliceDice;
@@ -222,6 +234,7 @@ function materializeCell(node, offsetX, offsetY) {
   };
 }
 function assertLayoutCoordinates(nodes, width, height) {
+  const tolerance = Math.max(width, height) * Number.EPSILON * 32;
   nodes.forEach((node) => {
     const coordinates = [node.x0, node.y0, node.x1, node.y1];
     if (!coordinates.every(Number.isFinite)) {
@@ -234,11 +247,16 @@ function assertLayoutCoordinates(nodes, width, height) {
         `treemap: layout produced reversed coordinates for node "${node.data.id}"`
       );
     }
-    if (node.x0 < 0 || node.y0 < 0 || node.x1 > width || node.y1 > height) {
+    if (node.x0 === node.x1 || node.y0 === node.y1) return;
+    if (node.x0 < -tolerance || node.y0 < -tolerance || node.x1 > width + tolerance || node.y1 > height + tolerance) {
       throw new TypeError(
         `treemap: layout produced out-of-bounds coordinates for node "${node.data.id}"`
       );
     }
+    node.x0 = Math.max(0, node.x0);
+    node.y0 = Math.max(0, node.y0);
+    node.x1 = Math.min(width, node.x1);
+    node.y1 = Math.min(height, node.y1);
   });
 }
 function materializeLabels(cells, channel, fontSize, fontWeight, inset, padding, measureText, id) {

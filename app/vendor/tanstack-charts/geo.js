@@ -4,6 +4,7 @@ import {
   inferredKeyValues,
   isChartKey,
   isNonnegativeFiniteNumber,
+  markStates,
   visualValue
 } from "./mark.js";
 import { createMarkWithScaleValues } from "./mark-with-scale-values.js";
@@ -23,6 +24,7 @@ function geoShape(source, options) {
       ) : rawRadii;
       return {
         id,
+        states: markStates(data, options.states),
         channels: {
           color: {
             scale: "color",
@@ -112,7 +114,8 @@ function geoShape(source, options) {
         }
       };
     },
-    options.motion
+    options.motion,
+    options.renderer
   );
 }
 const sphere = { type: "Sphere" };

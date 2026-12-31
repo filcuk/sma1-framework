@@ -4,11 +4,13 @@ Rules for AI agents working in the SMA1 Framework repository and its app forks.
 
 ## Framework ownership boundary
 
-The always-applied [framework ownership rule](.cursor/rules/framework-ownership.mdc) defines which files app agents must treat as read-only. Follow it before editing an app fork.
+The always-applied [framework ownership rule](.claude/rules/framework-ownership.md) defines which files app agents must treat as read-only. Follow it before editing an app fork.
 
-Commit messages follow [Conventional Commits](.cursor/rules/conventional-commits.mdc). Agents should suggest a correctly formatted commit after every change and only create a git commit when asked.
+When working **in this framework repository**, never fix forks or add fork-specific workarounds: fix genuine framework defects here, and report fork-side root causes to the user instead — see [`.claude/rules/framework-only.md`](.claude/rules/framework-only.md).
 
-Multi-step plans run [one step at a time](.cursor/rules/plan-execution.mdc): after each step, suggest a commit, pause for review, and wait for the user to say `continue` before the next step (unless told otherwise).
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/). Agents should suggest a correctly formatted commit after every change and only create a git commit when asked.
+
+Multi-step plans run [one step at a time](.claude/rules/plan-execution.md): after each step, suggest a commit, pause for review, and wait for the user to say `continue` before the next step (unless told otherwise).
 
 ## Lifecycle skills
 
@@ -171,7 +173,7 @@ Always use `setHidden()` from `app/utils/dom.js` when showing/hiding elements pr
 - Declare icons with `data-icon="name"` and optional `data-icon-class="…"` in HTML
 - Optional `data-icon-hover="name"` mounts a stacked hover alternate (`.btn-icon-swap`); click/pressed swaps use `initToggleButton` icon-off/on
 - Call `initIcons()` (via `initShell()`) to inject SVGs
-- **Agents must not invent or generate SVG paths** — see [`.cursor/rules/icons.mdc`](.cursor/rules/icons.mdc). If an icon is missing, reuse an existing id / `{ ref }`, or follow the [`add-icon`](.cursor/skills/add-icon/SKILL.md) skill to pull from Icônes (ask for app id + framework catalogue vs app if needed). Blank stubs via [`handle-assets`](.cursor/skills/handle-assets/SKILL.md) when the user will supply custom artwork.
+- **Agents must not invent or generate SVG paths** — see [`.claude/rules/icons.md`](.claude/rules/icons.md). If an icon is missing, reuse an existing id / `{ ref }`, or follow the [`add-icon`](.cursor/skills/add-icon/SKILL.md) skill to pull from Icônes (ask for app id + framework catalogue vs app if needed). Blank stubs via [`handle-assets`](.cursor/skills/handle-assets/SKILL.md) when the user will supply custom artwork.
 - Users / agents add icon entries in `icons-app.js` / `icons-framework.js` only — `icons.js` merges them; do not duplicate SVG paths in HTML
 - Prefer [Icônes — Google Material Icons (Round)](https://icones.js.org/collection/ic?s=info&variant=Round) via `add-icon`; Material Symbols Rounded is the fallback. Set `name` to the collection id and `attribution` from `ICON_ATTRIBUTIONS`
 - For sourced icons, set `name` to the original collection id (e.g. `round-info`) — metadata for traceability; omit for custom or in-house icons. The merged `ICONS` object key remains the app id used in `data-icon`
@@ -215,7 +217,7 @@ Keep HTML linking only `styles.css`. Edit tokens, `app/css/app.css`, or the rele
 
 - **Shared layout** (usable in forks): `.content-section`, `.content-tier` / `.content-tier-header` / `.segment-title` / `.content-tier-lead` / `.content-tier-body`, `.section-title`, `.section-panel`, `.panel-title` / `.panel-hint` / `.panel-row` / `.panel-row--spread` / `.panel-row--end` / `.panel-inline` / `.panel-grid`, `.panel-split` / `.panel-divider` / `.panel-stack`, `.callout`, …
 - **Demo-only helpers** (catalogue wiring and visualisation): `.demo-colour-*`, `.demo-banner-*`, and demo element ids — fine in `demo.html` / `app/demo.js`
-- Shell and shared CSS/JS must **not** select `demo-*` classes. If sticky, page-nav, or other chrome depends on markup, use generic names and document them in `USAGE.md`. See [`.cursor/rules/demo-isolation.mdc`](.cursor/rules/demo-isolation.mdc).
+- Shell and shared CSS/JS must **not** select `demo-*` classes. If sticky, page-nav, or other chrome depends on markup, use generic names and document them in `USAGE.md`. See [`.claude/rules/demo-isolation.md`](.claude/rules/demo-isolation.md).
 
 ## JS module layers
 
@@ -231,7 +233,7 @@ Modules live under `app/shell/`, `app/utils/`, and `app/components/` (no build s
 
 ### Vendor access
 
-`app/components/` is for product components only. The owning component talks to its vendor directly (UMD global or relative ESM import) and documents version / load order in its header. Do **not** add a per-vendor seam file under `components/` when only one feature uses that library. Extract shared accessors to `app/utils/` only when **two or more** components need them. See [`.cursor/rules/vendor.mdc`](.cursor/rules/vendor.mdc).
+`app/components/` is for product components only. The owning component talks to its vendor directly (UMD global or relative ESM import) and documents version / load order in its header. Do **not** add a per-vendor seam file under `components/` when only one feature uses that library. Extract shared accessors to `app/utils/` only when **two or more** components need them. See [`.claude/rules/vendor.md`](.claude/rules/vendor.md).
 
 Respect `prefers-reduced-motion: reduce` — transitions live in components; global overrides are in `tokens.css`. JS scroll behaviour should use `prefersReducedMotion()` from `app/utils/dom.js`.
 
@@ -244,7 +246,7 @@ npm run lint
 npm test
 ```
 
-CI runs the same checks on push and pull requests (`.github/workflows/ci.yml`). Framework maintainers regenerate `framework-manifest.json` with `npm run manifest:framework` when the catalogue or hashed files change (including `.cursor/skills/` and `.cursor/rules/`). Forks pin a revision in `framework.lock.json` (`components` + `skills`) and use `npm run sync:framework` / `npm run verify:framework`. Details: [USAGE.md — Framework lock, manifest, and upgrades](USAGE.md#framework-lock-manifest-and-upgrades).
+CI runs the same checks on push and pull requests (`.github/workflows/ci.yml`). Framework maintainers regenerate `framework-manifest.json` with `npm run manifest:framework` when the catalogue or hashed files change (including `.cursor/skills/` and `.claude/rules/`). Forks pin a revision in `framework.lock.json` (`components` + `skills`) and use `npm run sync:framework` / `npm run verify:framework`. Details: [USAGE.md — Framework lock, manifest, and upgrades](USAGE.md#framework-lock-manifest-and-upgrades).
 
 ## Keep GitHub Pages deployable
 
@@ -284,6 +286,6 @@ Two styles ([`DESIGN.md`](DESIGN.md)): **standard** (accent border + tinted back
 1. Read `USAGE.md` for available components and fork instructions; read `DESIGN.md` for interaction philosophy
 2. Check `demo.html` for usage examples
 3. Keep changes focused — one concern per file when possible
-4. Update `USAGE.md` when you add or change a reusable component, module API, or deploy workflow (see `.cursor/rules/usage-docs.mdc`)
+4. Update `USAGE.md` when you add or change a reusable component, module API, or deploy workflow (see `.claude/rules/usage-docs.md`)
 5. Update `AGENTS.md` if you add a new `initX` pattern to the module conventions table
 6. For a new catalogue component, follow the **`author-component`** skill and update `.cursor/skills/_shared/component-map.md`

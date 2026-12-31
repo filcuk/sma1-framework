@@ -8,12 +8,14 @@ import {
 } from "./interaction-range-internal.js";
 const defaultId = "zoom-x";
 const defaultAriaLabel = "Zoomable horizontal chart region";
+const defaultWheelActivation = "focus";
 function zoomX(options) {
   const id = options.id?.trim() || defaultId;
   if (options.id !== void 0 && !options.id.trim()) {
     throw new TypeError("zoomX id cannot be empty");
   }
   const scaleExtent = resolveScaleExtent(options.scaleExtent);
+  const wheelActivation = resolveWheelActivation(options.wheelActivation);
   return {
     id,
     resolve(context) {
@@ -48,6 +50,7 @@ function zoomX(options) {
         window,
         extent,
         scaleExtent,
+        wheelActivation,
         keyboard: options.keyboard !== false,
         ariaLabel: options.ariaLabel ?? defaultAriaLabel,
         ariaDescription: options.ariaDescription,
@@ -230,7 +233,8 @@ function createZoomXControl({
     updatePresentation();
   }
   function handleWheel(event) {
-    if (!active || !control || !scene) return;
+    if (!control || !scene) return;
+    if (!wheelInputEnabled(control.wheelActivation, event, active)) return;
     const vertical = Math.abs(event.deltaY) >= Math.abs(event.deltaX);
     const rawDelta = vertical ? event.deltaY : event.deltaX;
     if (!rawDelta) return;
@@ -668,8 +672,23 @@ function cloneChange(change) {
   };
 }
 function defaultDescription(control) {
-  const pointerInstructions = `${control.format(control.window.start)} to ${control.format(control.window.end)}. Focus before wheel zoom. Drag or use a horizontal wheel to pan.`;
+  const wheelInstructions = control.wheelActivation === "modifier" ? "Hold Control or Command while using a vertical wheel to zoom or a horizontal wheel to pan." : control.wheelActivation === "always" ? "Use a vertical wheel to zoom or a horizontal wheel to pan." : "Focus before using a vertical wheel to zoom or a horizontal wheel to pan.";
+  const pointerInstructions = `${control.format(control.window.start)} to ${control.format(control.window.end)}. ${wheelInstructions} Drag to pan.`;
   return control.keyboard ? `${pointerInstructions} Use plus, minus, arrow keys, or Home.` : pointerInstructions;
+}
+function resolveWheelActivation(activation) {
+  if (activation === void 0) return defaultWheelActivation;
+  if (activation !== "focus" && activation !== "modifier" && activation !== "always") {
+    throw new TypeError(
+      'zoomX wheelActivation must be "focus", "modifier", or "always"'
+    );
+  }
+  return activation;
+}
+function wheelInputEnabled(activation, event, active) {
+  if (activation === "always") return true;
+  if (activation === "modifier") return event.ctrlKey || event.metaKey;
+  return active;
 }
 function defaultFormat(value) {
   return value instanceof Date ? value.toLocaleDateString() : String(value);

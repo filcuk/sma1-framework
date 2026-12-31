@@ -51,7 +51,7 @@ export function initTab(tabsEl, { defaultIndex = 0, onChange } = {}) {
     const current = getTabIndex(tabs, document.activeElement);
     if (current === -1) return;
 
-    let next = current;
+    let next;
 
     if (e.key === "ArrowRight") next = (current + 1) % tabs.length;
     else if (e.key === "ArrowLeft") next = (current - 1 + tabs.length) % tabs.length;

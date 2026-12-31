@@ -1,5 +1,6 @@
 import { createGuideNodes } from "./guide-nodes-internal.js";
 import { createInteractionAxis } from "./interaction-axis-internal.js";
+import { rectCornerRadiiPath } from "./renderer-rect.js";
 const defaultId = "continuous-cursor";
 const classPrefix = "ts-chart__continuous-cursor";
 function continuousCursor(options) {
@@ -392,7 +393,8 @@ function syncGuideElements(layer, nodes) {
 function nodeTag(node) {
   if (node.kind === "rule") return "line";
   if (node.kind === "dot") return "circle";
-  if (node.kind === "rect") return "rect";
+  if (node.kind === "rect")
+    return node.cornerRadii === void 0 ? "rect" : "path";
   if (node.kind === "label") return "text";
   return null;
 }
@@ -409,11 +411,29 @@ function updateGuideElement(element, node) {
     setAttribute(element, "cy", node.y);
     setAttribute(element, "r", node.radius);
   } else if (node.kind === "rect") {
-    setAttribute(element, "x", node.x);
-    setAttribute(element, "y", node.y);
-    setAttribute(element, "width", node.width);
-    setAttribute(element, "height", node.height);
-    setAttribute(element, "rx", node.radius);
+    if (node.cornerRadii === void 0) {
+      setAttribute(element, "x", node.x);
+      setAttribute(element, "y", node.y);
+      setAttribute(element, "width", node.width);
+      setAttribute(element, "height", node.height);
+      setAttribute(
+        element,
+        "rx",
+        node.radius && Math.min(node.radius, node.width / 2, node.height / 2)
+      );
+    } else {
+      setAttribute(
+        element,
+        "d",
+        rectCornerRadiiPath(
+          node.x,
+          node.y,
+          node.width,
+          node.height,
+          node.cornerRadii
+        )
+      );
+    }
   } else if (node.kind === "label") {
     setAttribute(element, "x", node.x);
     setAttribute(element, "y", node.y);

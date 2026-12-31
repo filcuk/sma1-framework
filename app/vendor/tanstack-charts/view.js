@@ -171,8 +171,10 @@ function createViewComposition(id, viewLayout, prepared) {
     marks: [mark],
     guides: false,
     margin: 0,
-    x: null,
-    y: null
+    scales: {
+      x: null,
+      y: null
+    }
   };
 }
 function lowerViewGrid(options) {
@@ -376,8 +378,13 @@ function assertChildDefinition(id, definition) {
       `View "${id}" cannot own a scene background; use an ordinary background mark inside the child definition`
     );
   }
+  if (definition.theme?.focusRing !== void 0) {
+    throw new TypeError(
+      `View "${id}" cannot own a focus ring theme; configure theme.focusRing on the outer definition`
+    );
+  }
   for (const axis of ["x", "y"]) {
-    const configured = definition[axis];
+    const configured = definition.scales[axis];
     const presentation = !configured || configured.axis === false ? void 0 : configured.axis ?? {};
     if (presentation?.motion !== void 0 || presentation?.ticks && presentation.ticks.motion !== void 0 || presentation?.tickLabels && presentation.tickLabels.motion !== void 0 || typeof presentation?.label === "object" && presentation.label.motion !== void 0) {
       throw new TypeError(

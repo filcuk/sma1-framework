@@ -1,33 +1,36 @@
+import { number, escapeAttribute } from "./markup-internal.js";
 import {
-  renderChartSvgWithHooks
+  renderChartSvgWithHooks,
+  renderSvgClip
 } from "./svg-renderer.js";
 function renderChartSvg(scene, options) {
   const gradientIds = new Set(scene.gradients.map((gradient) => gradient.id));
   return renderChartSvgWithHooks(scene, options, {
     renderDefinitions: (currentScene, idPrefix) => renderGradients(currentScene, sanitizeId(idPrefix)),
-    renderGroup: (group, idPrefix) => renderClip(group, sanitizeId(idPrefix)),
-    resolvePaint: (value, idPrefix) => {
+    renderGroup: renderSvgClip,
+    resolvePaint: gradientIds.size ? (value, idPrefix) => {
       const match = /^url\(#([^)]+)\)$/.exec(value);
       const id = match?.[1];
       return id && gradientIds.has(id) ? `url(#${scopedId(sanitizeId(idPrefix), id)})` : value;
-    }
+    } : void 0
   });
 }
 function renderGradients(scene, idPrefix) {
   if (!scene.gradients.length) return "";
-  return `<defs data-ts-key="gradients">${scene.gradients.map(
-    (gradient) => `<linearGradient data-ts-key="gradient:${escapeAttribute(gradient.id)}" id="${escapeAttribute(scopedId(idPrefix, gradient.id))}" x1="${percent(gradient.x1 ?? 0)}" y1="${percent(gradient.y1 ?? 1)}" x2="${percent(gradient.x2 ?? 0)}" y2="${percent(gradient.y2 ?? 0)}">${gradient.stops.map(
-      (stop, index) => `<stop data-ts-key="gradient:${escapeAttribute(gradient.id)}:stop:${index}" offset="${percent(stop.offset)}" stop-color="${escapeAttribute(stop.color)}"${stop.opacity === void 0 ? "" : ` stop-opacity="${number(stop.opacity)}"`}/>`
-    ).join("")}</linearGradient>`
-  ).join("")}</defs>`;
-}
-function renderClip(group, idPrefix) {
-  if (!group.clip) return void 0;
-  const id = scopedId(idPrefix, `ts-chart-clip-${stableId(group.key)}`);
-  return {
-    attributes: ` clip-path="url(#${id})"`,
-    content: `<defs data-ts-key="${escapeAttribute(`${group.key}:clip-defs`)}"><clipPath id="${id}"><rect x="${number(group.clip.x)}" y="${number(group.clip.y)}" width="${number(group.clip.width)}" height="${number(group.clip.height)}"/></clipPath></defs>`
-  };
+  return `<defs data-ts-key="gradients">${scene.gradients.map((gradient) => {
+    let minimumOffset = 0;
+    const stops = gradient.stops.map((stop, index) => {
+      const offset = Math.max(minimumOffset, clampUnit(stop.offset));
+      minimumOffset = offset;
+      return `<stop data-ts-key="gradient:${escapeAttribute(gradient.id)}:stop:${index}" offset="${percent(offset)}" stop-color="${escapeAttribute(stop.color)}"${stop.opacity === void 0 ? "" : ` stop-opacity="${number(stop.opacity)}"`}/>`;
+    }).join("");
+    if (gradient.type === "radial") {
+      const cx = gradient.cx ?? 0.5;
+      const cy = gradient.cy ?? 0.5;
+      return `<radialGradient data-ts-key="gradient:${escapeAttribute(gradient.id)}" id="${escapeAttribute(scopedId(idPrefix, gradient.id))}" cx="${percent(cx)}" cy="${percent(cy)}" r="${percent(gradient.r ?? 0.5)}" fx="${percent(gradient.fx ?? cx)}" fy="${percent(gradient.fy ?? cy)}">${stops}</radialGradient>`;
+    }
+    return `<linearGradient data-ts-key="gradient:${escapeAttribute(gradient.id)}" id="${escapeAttribute(scopedId(idPrefix, gradient.id))}" x1="${percent(gradient.x1 ?? 0)}" y1="${percent(gradient.y1 ?? 1)}" x2="${percent(gradient.x2 ?? 0)}" y2="${percent(gradient.y2 ?? 0)}">${stops}</linearGradient>`;
+  }).join("")}</defs>`;
 }
 function scopedId(prefix, id) {
   return prefix ? `${prefix}-${id}` : id;
@@ -36,20 +39,10 @@ function sanitizeId(value) {
   return value.replaceAll(/[^a-zA-Z0-9_-]/g, "");
 }
 function percent(value) {
-  return `${number(Math.max(0, Math.min(1, value)) * 100)}%`;
+  return `${number(clampUnit(value) * 100)}%`;
 }
-function stableId(value) {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
-  }
-  return (hash >>> 0).toString(36);
-}
-function number(value) {
-  return String(Math.round(value * 100) / 100);
-}
-function escapeAttribute(value) {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+function clampUnit(value) {
+  return Number.isNaN(value) ? 0 : Math.max(0, Math.min(1, value));
 }
 export {
   renderChartSvg

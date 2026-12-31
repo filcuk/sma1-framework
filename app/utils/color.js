@@ -137,7 +137,7 @@ export function rgbToHsl({ r, g, b }) {
   }
   const d = max - min;
   const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  let h = 0;
+  let h;
   if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) / 6;
   else if (max === gn) h = ((bn - rn) / d + 2) / 6;
   else h = ((rn - gn) / d + 4) / 6;
@@ -199,9 +199,9 @@ export function hsvToRgb({ h, s, v }) {
   const p = vn * (1 - sn);
   const q = vn * (1 - f * sn);
   const t = vn * (1 - (1 - f) * sn);
-  let rn = 0;
-  let gn = 0;
-  let bn = 0;
+  let rn;
+  let gn;
+  let bn;
   switch (i % 6) {
     case 0:
       rn = vn;

@@ -53,7 +53,7 @@ export function parseInputDate(text) {
       const first = Number(parts[0]);
       const second = Number(parts[1]);
       const year = Number(parts[2]);
-      let date = null;
+      let date;
 
       if (first > 12) date = buildLocalDate(year, second, first);
       else if (second > 12) date = buildLocalDate(year, first, second);

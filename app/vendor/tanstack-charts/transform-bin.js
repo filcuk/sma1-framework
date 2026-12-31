@@ -2,6 +2,7 @@ import { bin as d3Bin } from "d3-array";
 import {
 } from "./transform.js";
 import {
+  isFiniteNumber,
   materializeGroups,
   toArray,
   transformValues
@@ -134,9 +135,6 @@ function normalizedDomain(domain) {
   if (domain[1] < domain[0]) return [domain[1], domain[0]];
   const padding = Math.abs(domain[0]) * 0.05 || 1;
   return [domain[0] - padding, domain[1] + padding];
-}
-function isFiniteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value);
 }
 export {
   binX,

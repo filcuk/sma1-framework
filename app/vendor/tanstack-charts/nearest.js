@@ -1,3 +1,7 @@
+import {
+  containsRectCornerRadii,
+  squaredDistanceToRectCornerRadii
+} from "./rect-radius-internal.js";
 const sceneInteractionCache = /* @__PURE__ */ new WeakMap();
 function nearestPoint(points, x, y, maxDistance) {
   let result;
@@ -158,7 +162,15 @@ function containsTarget(target, x, y) {
   const { node } = target;
   switch (node.kind) {
     case "rect":
-      return containsRoundedRect(node, localX, localY);
+      return node.cornerRadii === void 0 ? containsRoundedRect(node, localX, localY) : containsRectCornerRadii(
+        node.x,
+        node.y,
+        node.width,
+        node.height,
+        node.cornerRadii,
+        localX,
+        localY
+      );
     case "dot": {
       const dx = localX - node.x;
       const dy = localY - node.y;
@@ -187,7 +199,15 @@ function distanceToTarget(target, x, y) {
   let distance;
   switch (node.kind) {
     case "rect":
-      distance = node.radius ? squaredDistanceToRoundedRect(node, localX, localY) : squaredDistanceToBounds(node, localX, localY);
+      distance = node.cornerRadii !== void 0 ? squaredDistanceToRectCornerRadii(
+        node.x,
+        node.y,
+        node.width,
+        node.height,
+        node.cornerRadii,
+        localX,
+        localY
+      ) : node.radius ? squaredDistanceToRoundedRect(node, localX, localY) : squaredDistanceToBounds(node, localX, localY);
       break;
     case "dot": {
       const dx = localX - node.x;

@@ -38,97 +38,123 @@ function linearRegressionRowsX(source, options) {
 }
 function linearRegressionY(source, options) {
   const data = Array.isArray(source) ? source : Array.from(source);
-  return createMark(({ markIndex }) => {
-    const id = options.id ?? `linear-regression-y-${markIndex}`;
-    const normalized = normalizeRegressionOptions(options, "linearRegressionY");
-    const independentValues = channelValues(data, options.x, () => void 0);
-    const dependentValues = channelValues(data, options.y, () => void 0);
-    const groups = channelValues(data, options.z, () => null);
-    const semanticRows = linearRegressionRowsY(data, {
-      x: (_datum, { index }) => independentValues[index],
-      y: (_datum, { index }) => dependentValues[index],
-      z: (_datum, { index }) => groups[index],
-      ...normalized
-    });
-    const rows = withRegressionMarkKeys(semanticRows);
-    const children = [
-      ...normalized.ci === 0 ? [] : [
-        areaY(rows, {
-          id: "band",
+  const xScale = options.xScale ?? "x";
+  const yScale = options.yScale ?? "y";
+  return createMark(
+    ({ markIndex }) => {
+      const id = options.id ?? `linear-regression-y-${markIndex}`;
+      const normalized = normalizeRegressionOptions(
+        options,
+        "linearRegressionY"
+      );
+      const independentValues = channelValues(data, options.x, () => void 0);
+      const dependentValues = channelValues(data, options.y, () => void 0);
+      const groups = channelValues(data, options.z, () => null);
+      const semanticRows = linearRegressionRowsY(data, {
+        x: (_datum, { index }) => independentValues[index],
+        y: (_datum, { index }) => dependentValues[index],
+        z: (_datum, { index }) => groups[index],
+        ...normalized
+      });
+      const rows = withRegressionMarkKeys(semanticRows);
+      const children = [
+        ...normalized.ci === 0 ? [] : [
+          areaY(rows, {
+            id: "band",
+            x: "x",
+            y: "y",
+            y1: "y1",
+            y2: "y2",
+            z: "group",
+            key: "markKey",
+            fill: options.fill ?? options.stroke,
+            fillOpacity: options.fillOpacity ?? 0.1,
+            xScale,
+            yScale
+          })
+        ],
+        lineY(rows, {
+          id: "line",
           x: "x",
           y: "y",
-          y1: "y1",
-          y2: "y2",
           z: "group",
           key: "markKey",
-          fill: options.fill ?? options.stroke,
-          fillOpacity: options.fillOpacity ?? 0.1
+          stroke: options.stroke,
+          strokeOpacity: options.strokeOpacity,
+          strokeWidth: options.strokeWidth ?? 1.5,
+          strokeDasharray: options.strokeDasharray,
+          xScale,
+          yScale
         })
-      ],
-      lineY(rows, {
-        id: "line",
-        x: "x",
-        y: "y",
-        z: "group",
-        key: "markKey",
-        stroke: options.stroke,
-        strokeOpacity: options.strokeOpacity,
-        strokeWidth: options.strokeWidth ?? 1.5,
-        strokeDasharray: options.strokeDasharray
-      })
-    ];
-    return initializeCompositeMark(id, children, {
-      motion: options.motion,
-      interactiveChildren: interactiveRegressionChildren
-    });
-  });
+      ];
+      return initializeCompositeMark(id, children, {
+        motion: options.motion,
+        interactiveChildren: interactiveRegressionChildren
+      });
+    },
+    options.motion,
+    options.renderer
+  );
 }
 function linearRegressionX(source, options) {
   const data = Array.isArray(source) ? source : Array.from(source);
-  return createMark(({ markIndex }) => {
-    const id = options.id ?? `linear-regression-x-${markIndex}`;
-    const normalized = normalizeRegressionOptions(options, "linearRegressionX");
-    const independentValues = channelValues(data, options.y, () => void 0);
-    const dependentValues = channelValues(data, options.x, () => void 0);
-    const groups = channelValues(data, options.z, () => null);
-    const semanticRows = linearRegressionRowsX(data, {
-      x: (_datum, { index }) => dependentValues[index],
-      y: (_datum, { index }) => independentValues[index],
-      z: (_datum, { index }) => groups[index],
-      ...normalized
-    });
-    const rows = withRegressionMarkKeys(semanticRows);
-    const children = [
-      ...normalized.ci === 0 ? [] : [
-        areaX(rows, {
-          id: "band",
+  const xScale = options.xScale ?? "x";
+  const yScale = options.yScale ?? "y";
+  return createMark(
+    ({ markIndex }) => {
+      const id = options.id ?? `linear-regression-x-${markIndex}`;
+      const normalized = normalizeRegressionOptions(
+        options,
+        "linearRegressionX"
+      );
+      const independentValues = channelValues(data, options.y, () => void 0);
+      const dependentValues = channelValues(data, options.x, () => void 0);
+      const groups = channelValues(data, options.z, () => null);
+      const semanticRows = linearRegressionRowsX(data, {
+        x: (_datum, { index }) => dependentValues[index],
+        y: (_datum, { index }) => independentValues[index],
+        z: (_datum, { index }) => groups[index],
+        ...normalized
+      });
+      const rows = withRegressionMarkKeys(semanticRows);
+      const children = [
+        ...normalized.ci === 0 ? [] : [
+          areaX(rows, {
+            id: "band",
+            x: "x",
+            x1: "x1",
+            x2: "x2",
+            y: "y",
+            z: "group",
+            key: "markKey",
+            fill: options.fill ?? options.stroke,
+            fillOpacity: options.fillOpacity ?? 0.1,
+            xScale,
+            yScale
+          })
+        ],
+        lineX(rows, {
+          id: "line",
           x: "x",
-          x1: "x1",
-          x2: "x2",
           y: "y",
           z: "group",
           key: "markKey",
-          fill: options.fill ?? options.stroke,
-          fillOpacity: options.fillOpacity ?? 0.1
+          stroke: options.stroke,
+          strokeOpacity: options.strokeOpacity,
+          strokeWidth: options.strokeWidth ?? 1.5,
+          strokeDasharray: options.strokeDasharray,
+          xScale,
+          yScale
         })
-      ],
-      lineX(rows, {
-        id: "line",
-        x: "x",
-        y: "y",
-        z: "group",
-        key: "markKey",
-        stroke: options.stroke,
-        strokeOpacity: options.strokeOpacity,
-        strokeWidth: options.strokeWidth ?? 1.5,
-        strokeDasharray: options.strokeDasharray
-      })
-    ];
-    return initializeCompositeMark(id, children, {
-      motion: options.motion,
-      interactiveChildren: interactiveRegressionChildren
-    });
-  });
+      ];
+      return initializeCompositeMark(id, children, {
+        motion: options.motion,
+        interactiveChildren: interactiveRegressionChildren
+      });
+    },
+    options.motion,
+    options.renderer
+  );
 }
 function normalizeRegressionOptions(options, owner) {
   const ci = options.ci ?? 0.95;

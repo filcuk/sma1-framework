@@ -14,8 +14,9 @@ function resolveCompositeChildMotion(parent, children, context) {
   );
 }
 function mergeCompositeMotion(parent, child) {
-  if (!parent) return child;
-  if (!child) return parent;
+  if (child === false) return false;
+  if (child === void 0) return parent;
+  if (parent === false || parent === void 0) return child;
   const path = child.path ?? parent.path;
   return {
     delay: child.delay ?? parent.delay,

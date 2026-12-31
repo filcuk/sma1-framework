@@ -6,106 +6,111 @@ import { createChartScene } from "./scene.js";
 import { embedChartScene } from "./scene-embed-internal.js";
 function facet(source, options) {
   const data = Array.isArray(source) ? source : Array.from(source);
-  const mark = createMarkWithScaleValues(({ markIndex }) => {
-    const id = options.id ?? `facet-${markIndex}`;
-    const keys = channelValues(data, options.by, () => "");
-    const groups = /* @__PURE__ */ new Map();
-    data.forEach((datum, index) => {
-      const key = keys[index];
-      if (!isKey(key)) return;
-      const identity = valueKey(key);
-      const group = groups.get(identity);
-      if (group) group.data.push(datum);
-      else groups.set(identity, { key, data: [datum] });
-    });
-    return {
-      id,
-      channels: {},
-      render: ({ chart, theme, layout }) => {
-        const entries = [...groups.values()];
-        const gap = Math.max(0, options.gap ?? 16);
-        const automaticColumns = Math.max(
-          1,
-          Math.floor((chart.width + gap) / ((options.minWidth ?? 220) + gap))
-        );
-        const columns = Math.max(
-          1,
-          Math.min(
-            entries.length || 1,
-            Math.floor(options.columns ?? automaticColumns)
-          )
-        );
-        const rows = Math.max(1, Math.ceil(entries.length / columns));
-        const cellWidth = cellSize(chart.width, gap, columns);
-        const cellHeight = cellSize(chart.height, gap, rows);
-        const showLabel = options.label !== false;
-        const labelHeight = showLabel ? 22 : 0;
-        const definitions = entries.map(
-          (entry) => mergeTheme(options.chart(entry.data, { key: entry.key }), theme)
-        );
-        if (options.axes === "cell" || entries.length <= 1 || definitions.every((definition) => definition.guides === false)) {
-          return renderCellAxes({
+  const mark = createMarkWithScaleValues(
+    ({ markIndex }) => {
+      const id = options.id ?? `facet-${markIndex}`;
+      const keys = channelValues(data, options.by, () => "");
+      const groups = /* @__PURE__ */ new Map();
+      data.forEach((datum, index) => {
+        const key = keys[index];
+        if (!isKey(key)) return;
+        const identity = valueKey(key);
+        const group = groups.get(identity);
+        if (group) group.data.push(datum);
+        else groups.set(identity, { key, data: [datum] });
+      });
+      return {
+        id,
+        channels: {},
+        render: ({ chart, theme, layout }) => {
+          const entries = [...groups.values()];
+          const gap = Math.max(0, options.gap ?? 16);
+          const automaticColumns = Math.max(
+            1,
+            Math.floor((chart.width + gap) / ((options.minWidth ?? 220) + gap))
+          );
+          const columns = Math.max(
+            1,
+            Math.min(
+              entries.length || 1,
+              Math.floor(options.columns ?? automaticColumns)
+            )
+          );
+          const rows = Math.max(1, Math.ceil(entries.length / columns));
+          const cellWidth = cellSize(chart.width, gap, columns);
+          const cellHeight = cellSize(chart.height, gap, rows);
+          const showLabel = options.label !== false;
+          const labelHeight = showLabel ? 22 : 0;
+          const definitions = entries.map((entry) => {
+            const definition = options.chart(entry.data, { key: entry.key });
+            assertFacetChildDefinition(id, entry.key, definition);
+            return mergeTheme(definition, theme);
+          });
+          if (options.axes === "cell" || entries.length <= 1 || definitions.every((definition) => definition.guides === false)) {
+            return renderCellAxes({
+              id,
+              entries,
+              definitions,
+              chart,
+              columns,
+              cellWidth,
+              cellHeight,
+              gap,
+              labelHeight,
+              showLabel,
+              label: options.label,
+              theme,
+              layout
+            });
+          }
+          const guideScenes = entries.map(
+            (entry, index) => createFacetScene(
+              id,
+              entry,
+              {
+                ...definitions[index],
+                marks: definitions[index].marks.map(withoutMarkRendering)
+              },
+              {
+                width: cellWidth,
+                height: Math.max(1, cellHeight - labelHeight)
+              },
+              layout
+            )
+          );
+          const margin = resolveOuterMargin({
             id,
             entries,
             definitions,
             chart,
             columns,
-            cellWidth,
-            cellHeight,
+            rows,
+            gap,
+            labelHeight,
+            initial: maxSceneMargins(guideScenes),
+            layout
+          });
+          return renderOuterAxes({
+            id,
+            entries,
+            definitions,
+            chart,
+            columns,
+            rows,
             gap,
             labelHeight,
             showLabel,
             label: options.label,
             theme,
+            margin,
             layout
           });
         }
-        const guideScenes = entries.map(
-          (entry, index) => createFacetScene(
-            id,
-            entry,
-            {
-              ...definitions[index],
-              marks: definitions[index].marks.map(withoutMarkRendering)
-            },
-            {
-              width: cellWidth,
-              height: Math.max(1, cellHeight - labelHeight)
-            },
-            layout
-          )
-        );
-        assertOuterAxes(id, definitions, guideScenes);
-        const margin = resolveOuterMargin({
-          id,
-          entries,
-          definitions,
-          chart,
-          columns,
-          rows,
-          gap,
-          labelHeight,
-          initial: maxSceneMargins(guideScenes),
-          layout
-        });
-        return renderOuterAxes({
-          id,
-          entries,
-          definitions,
-          chart,
-          columns,
-          rows,
-          gap,
-          labelHeight,
-          showLabel,
-          label: options.label,
-          theme,
-          margin,
-          layout
-        });
-      }
-    };
-  }, options.motion);
+      };
+    },
+    options.motion,
+    options.renderer
+  );
   return mark;
 }
 function resolveOuterMargin(options) {
@@ -153,11 +158,16 @@ function resolveOuterMargin(options) {
       const axes = scene.nodes.find(
         (node) => node.kind === "group" && node.key === "axes"
       );
-      return axes ? resolveGuideMargins(
-        axes,
-        { x: 0, y: 0, width: plotWidth, height: plotHeight },
-        { measureText: layout?.measureText }
-      ) : { top: 0, right: 0, bottom: 0, left: 0 };
+      const grid = scene.nodes.find(
+        (node) => node.kind === "group" && node.key === "grid"
+      );
+      const plot = { x: 0, y: 0, width: plotWidth, height: plotHeight };
+      return maxMargins([
+        axes ? resolveGuideMargins(axes, plot, {
+          measureText: layout?.measureText
+        }) : { top: 0, right: 0, bottom: 0, left: 0 },
+        grid ? resolveGuideMargins(grid, plot, { inset: 0 }) : { top: 0, right: 0, bottom: 0, left: 0 }
+      ]);
     });
     const next = maxMargins([margin, ...measured]);
     if (sameMargin(margin, next)) return next;
@@ -443,6 +453,19 @@ function createFacetScene(id, entry, definition, size, layout) {
     );
   }
 }
+function assertFacetChildDefinition(id, key, definition) {
+  const child = definition;
+  if (child.focusRing !== void 0) {
+    throw new TypeError(
+      `Facet "${id}" cell "${String(key)}" cannot own chart host option "focusRing"; configure it on the outer definition`
+    );
+  }
+  if (child.theme?.focusRing !== void 0) {
+    throw new TypeError(
+      `Facet "${id}" cell "${String(key)}" cannot own a focus ring theme; configure theme.focusRing on the outer definition`
+    );
+  }
+}
 function withoutMarkRendering(mark) {
   return {
     initialize: (context) => {
@@ -465,11 +488,13 @@ function withoutMarkRendering(mark) {
 function assertOuterAxes(id, definitions, scenes) {
   const firstDefinition = definitions[0];
   const firstScene = scenes[0];
-  const incompatible = !firstDefinition || !firstScene || definitions.some(
-    (definition) => definition.guides === false || definition.margin !== void 0 || definition.color?.legend !== void 0
+  const firstScales = firstDefinition ? positionScaleOptions(firstDefinition) : void 0;
+  const incompatible = !firstDefinition || !firstScene || !firstScales || definitions.some(
+    (definition) => definition.guides === false || definition.margin !== void 0 || definition.color?.legend !== void 0 || hasUnsupportedOuterAxis(definition)
   ) || scenes.slice(1).some((scene, index) => {
     const definition = definitions[index + 1];
-    return !sameAxis(firstDefinition.x, definition.x) || !sameAxis(firstDefinition.y, definition.y) || !sameScale(firstScene.scales.x, scene.scales.x) || !sameScale(firstScene.scales.y, scene.scales.y) || !sameMaterializedAxes(firstScene, scene) || firstScene.theme.foreground !== scene.theme.foreground || firstScene.theme.muted !== scene.theme.muted;
+    const scales = positionScaleOptions(definition);
+    return !sameAxis(firstScales.x, scales.x) || !sameAxis(firstScales.y, scales.y) || !sameScale(firstScene.scales.x, scene.scales.x) || !sameScale(firstScene.scales.y, scene.scales.y) || !sameMaterializedAxes(firstScene, scene) || firstScene.theme.foreground !== scene.theme.foreground || firstScene.theme.muted !== scene.theme.muted;
   });
   if (incompatible) {
     throw new TypeError(
@@ -488,7 +513,29 @@ function sameAxis(left, right) {
   const rightLabels = rightAxis?.tickLabels;
   const leftLabel = leftAxis?.label;
   const rightLabel = rightAxis?.label;
-  return leftAxis?.line === rightAxis?.line && sameAxisTicks(leftTicks, rightTicks) && sameAxisTickLabels(leftLabels, rightLabels) && (typeof leftLabel === "string" ? leftLabel : leftLabel?.text) === (typeof rightLabel === "string" ? rightLabel : rightLabel?.text) && (typeof leftLabel === "object" ? leftLabel.offset : void 0) === (typeof rightLabel === "object" ? rightLabel.offset : void 0);
+  return sameGuideLineStyle(leftAxis?.line, rightAxis?.line) && sameAxisTicks(leftTicks, rightTicks) && sameAxisTickLabels(leftLabels, rightLabels) && (typeof leftLabel === "string" ? leftLabel : leftLabel?.text) === (typeof rightLabel === "string" ? rightLabel : rightLabel?.text) && (typeof leftLabel === "object" ? leftLabel.offset : void 0) === (typeof rightLabel === "object" ? rightLabel.offset : void 0);
+}
+function sameGuideLineStyle(left, right) {
+  const leftEnabled = left !== false;
+  const rightEnabled = right !== false;
+  if (leftEnabled !== rightEnabled) return false;
+  if (!leftEnabled) return true;
+  const leftStyle = typeof left === "object" ? left : void 0;
+  const rightStyle = typeof right === "object" ? right : void 0;
+  return leftStyle?.stroke === rightStyle?.stroke && leftStyle?.strokeOpacity === rightStyle?.strokeOpacity && leftStyle?.strokeWidth === rightStyle?.strokeWidth && leftStyle?.strokeDasharray === rightStyle?.strokeDasharray && leftStyle?.lineCap === rightStyle?.lineCap;
+}
+function positionScaleOptions(definition) {
+  return definition.scales;
+}
+function hasUnsupportedOuterAxis(definition) {
+  return Object.entries(positionScaleOptions(definition)).some(
+    ([id, options]) => {
+      if (options === null || options?.axis === false) return false;
+      if (id !== "x" && id !== "y") return true;
+      const side = options?.side ?? (id === "x" ? "bottom" : "left");
+      return side !== (id === "x" ? "bottom" : "left");
+    }
+  );
 }
 function sameAxisTicks(left, right) {
   if (left === false || right === false) return left === right;
@@ -562,8 +609,7 @@ function facetChart(source, options) {
     marks: [facet(source, options)],
     guides: false,
     margin: 0,
-    x: null,
-    y: null
+    scales: { x: null, y: null }
   };
 }
 function isKey(value) {

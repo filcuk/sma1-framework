@@ -24,6 +24,10 @@
  * data-rich-text-editor-placeholder — placeholder text
  * data-rich-text-editor-value — initial Markdown/HTML content
  * data-rich-text-editor-autofocus — focus the editor on init (default off; Toast UI defaults on)
+ *
+ * Toast UI usage statistics (a Google Analytics beacon per editor instance,
+ * including the page hostname) are off by default; pass
+ * `usageStatistics: true` to opt in.
  */
 
 import { initSegmentedControl } from "./segmented-control.js";
@@ -31,7 +35,7 @@ import { APP_CONFIG } from "../config.js";
 import { parseBooleanAttr } from "../utils/dom.js";
 
 /** @type {const} */
-export const TOASTUI_EDITOR_VERSION = "3.2.2";
+export const TOASTUI_EDITOR_VERSION = "3.2.3";
 
 const EDIT_TYPES = ["markdown", "wysiwyg"];
 const PREVIEW_STYLES = ["vertical", "tab"];
@@ -212,6 +216,7 @@ export function initRichTextEditor(
     initialValue,
     plugins,
     autofocus,
+    usageStatistics = false,
     onChange,
   } = {}
 ) {
@@ -245,6 +250,7 @@ export function initRichTextEditor(
     initialValue: resolvedInitialValue,
     autofocus: resolvedAutofocus,
     hideModeSwitch: true,
+    usageStatistics: usageStatistics === true,
     theme: resolveTheme(),
     plugins: resolvePlugins(plugins),
     hooks: {

@@ -211,7 +211,7 @@ function stabilizeSelectedNodes(nodes, points, candidatePoints, lookup, layerKey
 function atomicGroupPoints(node, candidatePoints, lookup) {
   const candidate = focusCandidatePoint(node, candidatePoints);
   if (candidate) return [candidate];
-  if (node.pointOwner) {
+  if (node.pointOwner || node.pointOwners) {
     const owned = sceneNodeOwnedPoints(
       node,
       candidatePoints,
@@ -248,7 +248,6 @@ function matchesFocusAnchor(candidate, focus, match) {
   }
   return sameFocusedPoint(candidate, focus.primary);
 }
-const matchesFocusPoint = matchesFocusAnchor;
 function sameFocusedPoint(left, right) {
   if (left === right || left.key === right.key) return true;
   if (!Object.is(left.datum, right.datum)) return false;
@@ -276,8 +275,8 @@ export {
   focusedNodeKeys,
   focusedSceneNodes,
   matchesFocusAnchor,
-  matchesFocusPoint,
   resolveFocusGuides,
   resolveFocusPresentation,
-  resolveFocusScene
+  resolveFocusScene,
+  selectedFocusChildren
 };

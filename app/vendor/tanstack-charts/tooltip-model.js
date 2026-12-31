@@ -17,7 +17,10 @@ function orderChartTooltipPoints(points, scene, sort) {
 function createChartTooltipContent(points, scene, pinned = false, options, primaryPoint) {
   const point = points[0];
   if (!point) return { rows: [] };
-  const context = createTooltipContentContext(scene, pinned, options);
+  const context = {
+    ...createTooltipContentContext(scene, pinned, options),
+    primaryPoint
+  };
   const content = options?.content?.(points, context);
   if (content !== void 0) return content;
   const formatted = options?.formatGroup?.(points, context) ?? options?.format?.(primaryPoint ?? point, context);
@@ -119,7 +122,8 @@ function defaultTooltipContent(points, scene, options, context) {
           sharedX ? y : x,
           context
         ),
-        color: candidate.color
+        color: candidate.color,
+        active: candidate === context.primaryPoint
       }))
     };
   }
@@ -128,7 +132,8 @@ function defaultTooltipContent(points, scene, options, context) {
       rows: points.map((candidate) => ({
         label: formatTooltipGroup(candidate, group, context),
         value: `${formatPointAxis(candidate, "x", x, context)} \xB7 ${formatPointAxis(candidate, "y", y, context)}`,
-        color: candidate.color
+        color: candidate.color,
+        active: candidate === context.primaryPoint
       }))
     };
   }

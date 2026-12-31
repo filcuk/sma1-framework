@@ -5,6 +5,8 @@ const interpolatedAttributes = /* @__PURE__ */ new Set([
   "fill-opacity",
   "font-size",
   "font-weight",
+  "fx",
+  "fy",
   "height",
   "opacity",
   "r",
@@ -56,13 +58,8 @@ function reconcileChartSvgFragment(currentRoot, markup, animation) {
 }
 function reconcileElement(current, next, tweens) {
   syncAttributes(current, next, tweens);
-  if (!next.firstElementChild) {
-    if (current.firstElementChild) {
-      for (const child of [...current.children]) {
-        if (tweens) addExitTween(child, tweens);
-        else child.remove();
-      }
-    } else if (current.textContent !== next.textContent) {
+  if (!next.firstElementChild && !current.firstElementChild) {
+    if (current.textContent !== next.textContent) {
       current.textContent = next.textContent;
     }
     return;
@@ -71,41 +68,59 @@ function reconcileElement(current, next, tweens) {
   const nextChildren = [...next.children];
   const currentByIdentity = indexChildren(currentChildren);
   const nextIdentities = identities(nextChildren);
-  const retained = /* @__PURE__ */ new Set();
-  let cursor = current.firstElementChild;
-  nextChildren.forEach((nextChild, index) => {
-    const identity = nextIdentities[index];
+  const unmatched = new Set(currentChildren);
+  if (current.childNodes.length !== currentChildren.length) {
+    for (let child = current.firstChild; child; ) {
+      const following = child.nextSibling;
+      if (child.nodeType !== 1) child.remove();
+      child = following;
+    }
+  }
+  let cursor = current.firstChild;
+  let index = 0;
+  const nextNodes = next.childNodes.length === nextChildren.length ? nextChildren : next.childNodes;
+  for (const nextNode of nextNodes) {
+    if (nextNode.nodeType !== 1) {
+      current.insertBefore(nextNode.cloneNode(true), cursor);
+      continue;
+    }
+    const nextChild = nextNode;
+    const identity = nextIdentities[index++];
     const matched = currentByIdentity.get(identity);
     let rendered;
     if (matched && matched.namespaceURI === nextChild.namespaceURI && matched.localName === nextChild.localName) {
       rendered = matched;
-      retained.add(matched);
+      unmatched.delete(matched);
       if (rendered !== cursor) current.insertBefore(rendered, cursor);
       reconcileElement(rendered, nextChild, tweens);
+    } else if (matched && current.localName === "defs") {
+      rendered = nextChild.cloneNode(true);
+      matched.replaceWith(rendered);
+      if (matched !== cursor) current.insertBefore(rendered, cursor);
     } else {
       rendered = nextChild.cloneNode(true);
       current.insertBefore(rendered, cursor);
       addEnterTween(rendered, nextChild, tweens);
     }
-    cursor = rendered.nextElementSibling;
-  });
-  for (const child of currentChildren) {
-    if (!retained.has(child) && child.parentElement === current) {
+    cursor = rendered.nextSibling;
+  }
+  for (const child of unmatched) {
+    if (child.parentElement === current) {
       if (tweens) addExitTween(child, tweens);
       else child.remove();
     }
   }
 }
 function syncAttributes(current, next, tweens) {
-  const nextNames = new Set(next.getAttributeNames());
+  const nextNames = next.getAttributeNames();
   for (const name of current.getAttributeNames()) {
-    if (!nextNames.has(name)) current.removeAttribute(name);
+    if (!next.hasAttribute(name)) current.removeAttribute(name);
   }
   for (const name of nextNames) {
     const target = next.getAttribute(name);
     const previous = current.getAttribute(name);
     if (target === previous) continue;
-    const interpolate = tweens && previous !== null && target !== null && interpolatedAttributes.has(name) ? interpolateAttribute(previous, target) : void 0;
+    const interpolate = tweens && previous !== null && target !== null && interpolatedAttributes.has(name) ? interpolateAttribute(name, previous, target) : void 0;
     if (interpolate && tweens) {
       tweens.push({ element: current, name, interpolate, target });
     } else if (target !== null) {
@@ -179,31 +194,52 @@ function finishTweens(tweens) {
     else tween.element.setAttribute(tween.name, tween.target);
   }
 }
-function interpolateAttribute(previous, next) {
-  const previousNumbers = extractNumbers(previous);
-  const nextNumbers = extractNumbers(next);
+function interpolateAttribute(name, previous, next) {
+  const path = name === "d";
+  const previousNumbers = extractNumbers(previous, path);
+  const nextNumbers = extractNumbers(next, path);
   if (previousNumbers.skeleton !== nextNumbers.skeleton || previousNumbers.values.length !== nextNumbers.values.length || !previousNumbers.values.length) {
     return void 0;
   }
+  const template = nextNumbers.skeleton;
   return (progress) => {
     let index = 0;
-    return nextNumbers.skeleton.replaceAll("#", () => {
+    return template.replaceAll(/[#!]/g, (placeholder) => {
       const start = previousNumbers.values[index];
       const end = nextNumbers.values[index];
       index += 1;
-      return formatNumber(start + (end - start) * progress);
+      return formatNumber(
+        placeholder === "!" ? end : start + (end - start) * progress
+      );
     });
   };
 }
-function extractNumbers(value) {
+function extractNumbers(value, path = false) {
   const values = [];
-  const skeleton = value.replace(
-    /-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi,
-    (match) => {
-      values.push(Number(match));
-      return "#";
+  let skeleton = "";
+  let command = "";
+  let argument = 0;
+  let index = 0;
+  while (index < value.length) {
+    const rest = value.slice(index);
+    const arcPosition = argument % 7;
+    const arcFlag = path && /a/i.test(command) && arcPosition > 2 && arcPosition < 5;
+    const match = arcFlag ? /^[01]/u.exec(rest) : /^-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/iu.exec(rest);
+    if (match) {
+      values.push(Number(match[0]));
+      skeleton += arcFlag ? "!" : "#";
+      argument += 1;
+      index += match[0].length;
+      continue;
     }
-  );
+    const character = value[index];
+    skeleton += character;
+    if (path && /[a-z]/i.test(character)) {
+      command = character;
+      argument = 0;
+    }
+    index += 1;
+  }
   return { skeleton, values };
 }
 function indexChildren(children) {

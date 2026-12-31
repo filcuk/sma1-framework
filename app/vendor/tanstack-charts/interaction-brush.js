@@ -178,7 +178,7 @@ function createBrushXControl({
         ]
       ]).handleSize(next.handleSize);
       select(group).call(brush);
-      if (active && gestureRange && sameRange(next.axis, next.range, gestureRange)) {
+      if (active && gestureRange && origin && (!next.axis.values || next.axis.indexOf(origin.start) >= 0 && next.axis.indexOf(origin.end) >= 0) && sameRange(next.axis, next.range, gestureRange)) {
         decorate();
         return;
       }
@@ -228,7 +228,7 @@ function createBrushXControl({
   }
   function handleBrush(event) {
     if (moving || !active || !event.sourceEvent || !control || !origin) return;
-    const next = selectionRange(event.selection, control.axis);
+    const next = gestureSelectionRange(event.selection);
     if (!next || gestureRange && sameRange(control.axis, next, gestureRange)) {
       return;
     }
@@ -255,7 +255,7 @@ function createBrushXControl({
     }
     if (!origin) return;
     active = false;
-    let next = selectionRange(event.selection, control.axis);
+    let next = gestureSelectionRange(event.selection);
     if (!next) {
       const position = sourceSceneX(event.sourceEvent);
       if (position == null) return finishGesture();
@@ -275,6 +275,10 @@ function createBrushXControl({
     });
     moveToControlledRange();
     finishGesture();
+  }
+  function gestureSelectionRange(selection) {
+    if (!control) return null;
+    return target === "selection" && origin ? translatedSelectionRange(selection, control.axis, origin) : selectionRange(selection, control.axis);
   }
   function cancelPointer(event) {
     cancel("pointer", event.type !== "touchcancel");
@@ -410,7 +414,10 @@ function createBrushXControl({
       )
     );
     element.setAttribute("aria-valuenow", String(index));
-    element.setAttribute("aria-valuetext", control.format(value));
+    element.setAttribute(
+      "aria-valuetext",
+      control.format(value, { handle: handleTarget })
+    );
     element.setAttribute(
       "aria-keyshortcuts",
       "ArrowLeft ArrowRight ArrowUp ArrowDown Home End"
@@ -470,6 +477,37 @@ function selectionRange(selection, axis) {
     start: axis.valueAt(selection[0]),
     end: axis.valueAt(selection[1])
   });
+}
+function translatedSelectionRange(selection, axis, origin) {
+  const snapped = selectionRange(selection, axis);
+  if (!snapped || !axis.values) return snapped;
+  const startIndex = axis.indexOf(origin.start);
+  const endIndex = axis.indexOf(origin.end);
+  if (startIndex < 0 || endIndex < 0) return null;
+  const positions = axis.positions;
+  const span = endIndex - startIndex;
+  const last = positions.length - 1 - span;
+  const direction = positions[0] <= positions[positions.length - 1] ? 1 : -1;
+  const centerAt = (index2) => (positions[index2] + positions[index2 + span]) / 2;
+  const center = (Number(selection[0]) + Number(selection[1])) / 2;
+  let low = 0;
+  let high = last + 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (direction * (centerAt(middle) - center) < 0) low = middle + 1;
+    else high = middle;
+  }
+  let index = Math.min(low, last);
+  if (index > 0 && Math.abs(centerAt(index - 1) - center) <= Math.abs(centerAt(index) - center)) {
+    index--;
+  }
+  if (Number(selection[0]) <= axis.extent[0]) index = direction > 0 ? 0 : last;
+  else if (Number(selection[1]) >= axis.extent[1])
+    index = direction > 0 ? last : 0;
+  return {
+    start: axis.at(index),
+    end: axis.at(index + span)
+  };
 }
 function eventTarget(source, control) {
   const element = source && typeof source === "object" && "target" in source ? source.target : null;

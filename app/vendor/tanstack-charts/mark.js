@@ -9,12 +9,49 @@ function isFiniteNumber(value) {
 function isNonnegativeFiniteNumber(value) {
   return isFiniteNumber(value) && value >= 0;
 }
-function createMark(initialize, motion) {
+function createMark(initialize, motion, renderer) {
   const normalizedInitialize = (context) => {
     const initialized = normalizeMarkInitialization(initialize(context));
-    return motion === void 0 || initialized.motion !== void 0 ? initialized : { ...initialized, motion };
+    const withMotion = motion === void 0 || initialized.motion !== void 0 ? initialized : { ...initialized, motion };
+    return renderer === void 0 ? withMotion : applyMarkRenderer(withMotion, renderer);
   };
-  return motion === void 0 ? { initialize: normalizedInitialize } : { initialize: normalizedInitialize, motion };
+  return {
+    initialize: normalizedInitialize,
+    ...motion === void 0 ? {} : { motion },
+    ...renderer === void 0 ? {} : { renderer }
+  };
+}
+function applyMarkRenderer(initialized, renderer) {
+  const render = initialized.render;
+  const resolveLayout = initialized.resolveLayout;
+  return {
+    ...initialized,
+    render: (context) => applyMarkRendererToScene(render(context), renderer),
+    ...resolveLayout ? {
+      resolveLayout(context) {
+        const resolved = resolveLayout(context);
+        return {
+          ...resolved,
+          render: (renderContext) => applyMarkRendererToScene(
+            resolved.render(renderContext),
+            renderer
+          )
+        };
+      }
+    } : {}
+  };
+}
+function applyMarkRendererToScene(scene, renderer) {
+  return {
+    ...scene,
+    nodes: scene.nodes.map((node) => ({ ...node, renderer })),
+    ...scene.focusGuides ? {
+      focusGuides: scene.focusGuides.map((guide) => ({
+        ...guide,
+        renderer
+      }))
+    } : {}
+  };
 }
 function normalizeMarkInitialization(initialized) {
   if (typeof initialized.render === "function") return initialized;
@@ -114,6 +151,8 @@ function warnAboutKeyFallback(markId, candidates, warningIdentity) {
   );
 }
 export {
+  applyMarkRenderer,
+  applyMarkRendererToScene,
   channelValues,
   compositeKeyValues,
   createMark,

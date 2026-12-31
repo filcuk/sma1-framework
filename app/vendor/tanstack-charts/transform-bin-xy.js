@@ -1,5 +1,6 @@
 import { bin as d3Bin } from "d3-array";
 import {
+  isFiniteNumber,
   materializeGroups,
   toArray,
   transformValues
@@ -112,9 +113,6 @@ function histogram(thresholds, domain, value) {
     result.domain([boundaries[0], boundaries.at(-1)]).thresholds(boundaries.slice(1, -1));
   } else if (typeof thresholds === "number") result.thresholds(thresholds);
   return result;
-}
-function isFiniteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value);
 }
 export {
   binXY

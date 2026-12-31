@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "frameworkVersion": "0.13.6",
+  "frameworkVersion": "0.15.0",
   "source": "filcuk/sma1-framework",
   "components": ["*"],
   "skills": ["*"]

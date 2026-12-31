@@ -1,11 +1,11 @@
 import { valueKey } from "./scales.js";
+import { mappedFocusCoordinate } from "./focus-coordinate-internal.js";
 const focusGroupX = axisFocus("x", true);
 const focusGroupY = axisFocus("y", true);
 const focusNearestX = axisFocus("x", false);
 const focusNearestY = axisFocus("y", false);
 function axisFocus(axis, grouped) {
-  const coordinate = (point) => axis === "x" ? point.x : point.y;
-  const value = (point) => axis === "x" ? point.xValue : point.yValue;
+  const coordinate = (point) => mappedFocusCoordinate(point, axis);
   const secondary = (point) => axis === "x" ? point.y : point.x;
   return {
     resolve(points, context) {
@@ -20,7 +20,7 @@ function axisFocus(axis, grouped) {
         distance = nextDistance;
       }
       if (!nearest) return [];
-      const candidates = groupPoints(points, nearest, value);
+      const candidates = groupPoints(points, nearest, coordinate);
       const secondaryTarget = axis === "x" ? y : x;
       const primary = candidates.reduce(
         (closest, candidate) => Math.abs(secondary(candidate) - secondaryTarget) < Math.abs(secondary(closest) - secondaryTarget) ? candidate : closest,
@@ -30,28 +30,28 @@ function axisFocus(axis, grouped) {
     },
     group(points, context) {
       const { point } = context;
-      return grouped ? groupPoints(points, point, value) : [point];
+      return grouped ? groupPoints(points, point, coordinate) : [point];
     },
     navigation(points) {
       const sorted = [...points].sort(
-        (left, right) => left.x - right.x || left.y - right.y
+        grouped && axis === "y" ? (left, right) => left.y - right.y || left.x - right.x : (left, right) => left.x - right.x || left.y - right.y
       );
       if (!grouped) return sorted;
       const unique = /* @__PURE__ */ new Map();
       for (const point of sorted) {
-        const key = valueKey(value(point));
+        const key = valueKey(coordinate(point));
         if (!unique.has(key)) unique.set(key, point);
       }
       return [...unique.values()];
     }
   };
 }
-function groupPoints(points, point, value) {
-  const key = valueKey(value(point));
+function groupPoints(points, point, coordinate) {
+  const key = valueKey(coordinate(point));
   const unique = /* @__PURE__ */ new Map();
   unique.set(valueKey(point.group), point);
   for (const candidate of points) {
-    if (valueKey(value(candidate)) !== key) continue;
+    if (valueKey(coordinate(candidate)) !== key) continue;
     const group = valueKey(candidate.group);
     if (!unique.has(group)) unique.set(group, candidate);
   }

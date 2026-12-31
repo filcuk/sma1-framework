@@ -1,4 +1,5 @@
 import { resolveCompositeChildMotion } from "./composite-motion-internal.js";
+import { preserveMaterializedPositionChannel } from "./materialized-channel-internal.js";
 import { sceneChildId } from "./scene-child-id-internal.js";
 import {
   createScenePointLookup,
@@ -55,6 +56,7 @@ function composeInitializedMarks(parentId, children, options) {
             className: "ts-chart__focus-layer",
             ariaHidden: true,
             focus: {
+              markId: namespace.prefix,
               match: child.focus.match ?? "primary",
               points: namespaced.points,
               placement: firstBaseMarkIndex < 0 || childIndex < firstBaseMarkIndex ? "under" : "over",
@@ -145,7 +147,7 @@ function mergeChildChannels(parentId, children, options) {
         validatePixelChannel(child.id, name, channel.scale, channel.values);
         continue;
       }
-      merged[`${compositeChildMarkId(parentId, child.id)}:${name}`] = channel;
+      merged[`${compositeChildMarkId(parentId, child.id)}:${name}`] = preserveMaterializedPositionChannel(name, channel);
     }
   }
   return merged;
@@ -250,7 +252,7 @@ function stripSceneInteractions(nodes, points, lookup = createScenePointLookup(p
     if (node.kind === "label") return node;
     const { interaction: _interaction, ...decorative } = node;
     const owned = node.interaction?.point ? [node.interaction.point] : node.interaction?.points ?? sceneNodeOwnedPoints(node, points, lookup, []);
-    return owned.length === 1 ? { ...decorative, pointOwner: owned[0] } : decorative;
+    return owned.length === 1 ? { ...decorative, pointOwner: owned[0] } : owned.length ? { ...decorative, pointOwners: owned } : decorative;
   });
 }
 function mapSceneNodes(nodes, namespace, mapPoint) {
@@ -261,10 +263,12 @@ function mapSceneNodes(nodes, namespace, mapPoint) {
         ...node,
         key,
         ...node.pointOwner ? { pointOwner: mapPoint(node.pointOwner) } : {},
+        ...node.pointOwners ? { pointOwners: node.pointOwners.map(mapPoint) } : {},
         children: mapSceneNodes(node.children, namespace, mapPoint),
         ...node.focus ? {
           focus: {
             ...node.focus,
+            ...node.focus.markId !== void 0 ? { markId: namespace.identity(node.focus.markId) } : {},
             points: node.focus.points.map(mapPoint),
             ...node.focus.candidates ? {
               candidates: mapSceneNodes(
@@ -288,13 +292,15 @@ function mapSceneNodes(nodes, namespace, mapPoint) {
       return {
         ...node,
         key,
-        ...node.pointOwner ? { pointOwner: mapPoint(node.pointOwner) } : {}
+        ...node.pointOwner ? { pointOwner: mapPoint(node.pointOwner) } : {},
+        ...node.pointOwners ? { pointOwners: node.pointOwners.map(mapPoint) } : {}
       };
     }
     return {
       ...node,
       key,
       ...node.pointOwner ? { pointOwner: mapPoint(node.pointOwner) } : {},
+      ...node.pointOwners ? { pointOwners: node.pointOwners.map(mapPoint) } : {},
       interaction: node.interaction.point ? { ...node.interaction, point: mapPoint(node.interaction.point) } : {
         ...node.interaction,
         points: node.interaction.points.map(mapPoint)

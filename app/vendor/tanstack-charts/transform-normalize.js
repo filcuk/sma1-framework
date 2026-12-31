@@ -1,4 +1,5 @@
 import {
+  isFiniteNumber,
   materializeGroups,
   toArray,
   transformValues
@@ -40,9 +41,6 @@ function resolveDenominator(values, basis) {
   if (basis === "extent") return Math.max(...values) - Math.min(...values);
   if (basis === "first") return values[0] ?? 0;
   return values.at(-1) ?? 0;
-}
-function isFiniteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value);
 }
 export {
   normalize

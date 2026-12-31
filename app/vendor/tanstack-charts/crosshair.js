@@ -2,33 +2,53 @@ import { resolveCrosshairGuide } from "./crosshair-resolver.js";
 import { createMark } from "./mark.js";
 import { valueKey } from "./scales.js";
 function crosshair(options = {}) {
-  return createMark(({ markIndex }) => {
-    const id = options.id ?? `crosshair-${markIndex}`;
-    return {
-      id,
-      focusGuideOnly: true,
-      channels: {},
-      render: ({ chart, surface, scales, theme, layout }) => ({
-        nodes: [],
-        focusGuides: [
-          {
-            key: id,
-            markId: id,
-            chart,
-            surface,
-            x: resolveAxis(options.x, options, theme.foreground, scales.x),
-            y: resolveAxis(options.y, options, theme.foreground, scales.y),
-            marker: resolveMarker(options.marker),
-            projectX: projector(scales.x),
-            projectY: projector(scales.y),
-            motion: options.motion,
-            measureText: layout.measureText,
-            resolve: resolveCrosshairGuide
-          }
-        ]
-      })
-    };
-  }, options.motion);
+  const xScale = options.xScale ?? "x";
+  const yScale = options.yScale ?? "y";
+  return createMark(
+    ({ markIndex }) => {
+      const id = options.id ?? `crosshair-${markIndex}`;
+      return {
+        id,
+        focusGuideOnly: true,
+        channels: {
+          x: { scale: xScale, values: [] },
+          y: { scale: yScale, values: [] }
+        },
+        render: ({ chart, surface, scales, theme, layout }) => ({
+          nodes: [],
+          focusGuides: [
+            {
+              key: id,
+              markId: id,
+              chart,
+              surface,
+              x: resolveAxis(
+                options.x,
+                options,
+                theme.foreground,
+                scales[xScale]
+              ),
+              y: resolveAxis(
+                options.y,
+                options,
+                theme.foreground,
+                scales[yScale]
+              ),
+              marker: resolveMarker(options.marker),
+              projectX: projector(scales[xScale]),
+              projectY: projector(scales[yScale]),
+              motion: options.motion,
+              measureText: layout.measureText,
+              direction: layout.typography?.direction,
+              resolve: resolveCrosshairGuide
+            }
+          ]
+        })
+      };
+    },
+    options.motion,
+    options.renderer
+  );
 }
 function resolveAxis(input, shared, fallbackStroke, scale) {
   if (input === false) return void 0;

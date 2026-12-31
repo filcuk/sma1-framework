@@ -678,8 +678,24 @@ export const AGENT_SKILLS = {
   },
 };
 
-/** Framework-owned Cursor rules (always synced with the agent set). */
+/**
+ * Framework-owned Claude rules (always synced with the agent set).
+ * `.claude/rules/framework-only.md` is maintainer-only and intentionally absent.
+ */
 export const AGENT_RULES = [
+  ".claude/rules/demo-isolation.md",
+  ".claude/rules/framework-ownership.md",
+  ".claude/rules/icons.md",
+  ".claude/rules/plan-execution.md",
+  ".claude/rules/usage-docs.md",
+  ".claude/rules/vendor.md",
+];
+
+/**
+ * Former rule paths (moved or dropped). Pruned by `sync --prune` whenever
+ * rules sync; must never be reused by a live file.
+ */
+export const AGENT_RULES_PREVIOUS_FILES = [
   ".cursor/rules/conventional-commits.mdc",
   ".cursor/rules/demo-isolation.mdc",
   ".cursor/rules/framework-ownership.mdc",
@@ -757,6 +773,7 @@ export function collectLivePaths(opts = {}) {
  * @param {{
  *   components?: typeof COMPONENTS,
  *   agentSkills?: typeof AGENT_SKILLS,
+ *   agentRulesPreviousFiles?: string[],
  *   deprecated?: typeof DEPRECATED,
  *   retired?: typeof RETIRED,
  * }} [opts]
@@ -765,6 +782,8 @@ export function collectLivePaths(opts = {}) {
 export function collectPreviousFileEntries(opts = {}) {
   const components = opts.components || COMPONENTS;
   const agentSkills = opts.agentSkills || AGENT_SKILLS;
+  const agentRulesPreviousFiles =
+    opts.agentRulesPreviousFiles || AGENT_RULES_PREVIOUS_FILES;
   const deprecated = opts.deprecated || DEPRECATED;
   const retired = opts.retired || RETIRED;
 
@@ -780,6 +799,9 @@ export function collectPreviousFileEntries(opts = {}) {
     for (const p of def.previousFiles || []) {
       out.push({ path: p, source: `agentSkills.${id}.previousFiles` });
     }
+  }
+  for (const p of agentRulesPreviousFiles) {
+    out.push({ path: p, source: "agentRules.previousFiles" });
   }
   for (const [id, def] of Object.entries(deprecated)) {
     for (const p of def.previousFiles || []) {

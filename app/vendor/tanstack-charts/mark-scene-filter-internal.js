@@ -82,7 +82,7 @@ function filterNode(node, points, lookup, include, interaction, scope) {
 }
 function stripSceneNodeInteraction(node, conditional) {
   if (node.kind === "group") {
-    if (conditional === "reject" && (node.focus || node.states)) {
+    if (conditional !== "remove" && (node.focus || conditional === "reject" && node.states)) {
       throw new TypeError(
         "decorative() cannot wrap scene geometry with focus or state behavior"
       );
@@ -92,26 +92,39 @@ function stripSceneNodeInteraction(node, conditional) {
       focus: _focus,
       states: _states,
       pointOwner: _pointOwner2,
+      pointOwners: _pointOwners2,
       focusCandidateIndex: _focusCandidateIndex,
       ...decorative2
     } = node;
     return {
       ...decorative2,
+      ...conditional === "preserve-states" && _states ? { states: _states } : {},
+      ...conditional === "preserve-states" && _pointOwner2 ? { pointOwner: _pointOwner2 } : {},
+      ...conditional === "preserve-states" && _pointOwners2 ? { pointOwners: _pointOwners2 } : {},
       children: children.map(
         (child) => stripSceneNodeInteraction(child, conditional)
       )
     };
   }
   if (node.kind === "label") {
-    const { pointOwner: _pointOwner2, ...decorative2 } = node;
-    return decorative2;
+    const {
+      pointOwner: _pointOwner2,
+      pointOwners: _pointOwners2,
+      ...decorative2
+    } = node;
+    return conditional === "preserve-states" ? node : decorative2;
   }
   const {
     interaction: _interaction,
     pointOwner: _pointOwner,
+    pointOwners: _pointOwners,
     ...decorative
   } = node;
-  return decorative;
+  return conditional === "preserve-states" ? {
+    ...decorative,
+    ..._pointOwner || _interaction?.point ? { pointOwner: _pointOwner ?? _interaction?.point } : {},
+    ..._pointOwners || _interaction?.points ? { pointOwners: _pointOwners ?? _interaction?.points } : {}
+  } : decorative;
 }
 function metadataPoints(node) {
   return node.focus?.activePoints ?? node.focus?.points ?? node.states?.points;
@@ -152,6 +165,7 @@ function collectMarkScenePoints(scene) {
   const visit = (nodes) => {
     for (const node of nodes) {
       if (node.pointOwner) add([node.pointOwner]);
+      if (node.pointOwners) add(node.pointOwners);
       if (node.kind === "group") {
         if (node.focus) {
           add(node.focus.points);
@@ -171,6 +185,7 @@ function collectMarkScenePoints(scene) {
   return points;
 }
 export {
+  collectMarkScenePoints,
   filterMarkSceneByPoint,
   stripMarkSceneInteraction
 };

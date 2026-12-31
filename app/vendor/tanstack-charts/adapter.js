@@ -2,6 +2,7 @@ import { mountChart } from "./dom.js";
 import { createChartRuntime } from "./runtime.js";
 import { renderChartSvg } from "./svg.js";
 import { createSvgChartRenderer } from "./svg-surface.js";
+import { resolveChartRenderer } from "./renderer.js";
 import {
   resolveChartAdapterLayout,
   resolveChartHostTabIndex
@@ -28,7 +29,7 @@ function createChartAdapter(initialOptions) {
       const renderer = createSvgChartRenderer(
         options.renderSvg ?? renderChartSvg
       );
-      return renderer.prerender(scene, {
+      return resolveChartRenderer(scene, renderer).prerender(scene, {
         ariaLabel: options.ariaLabel,
         ariaDescription: options.ariaDescription,
         className: options.className,

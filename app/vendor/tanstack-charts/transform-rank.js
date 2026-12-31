@@ -1,4 +1,5 @@
 import {
+  isFiniteNumber,
   materializeGroups,
   toArray,
   transformValues
@@ -41,9 +42,6 @@ function assertOutputName(name, transform) {
   if (name === "source" || name === "sourceIndexes") {
     throw new TypeError(`${transform}: output name "${name}" is reserved`);
   }
-}
-function isFiniteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value);
 }
 export {
   rank

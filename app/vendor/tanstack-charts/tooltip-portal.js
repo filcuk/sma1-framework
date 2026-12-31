@@ -1,9 +1,13 @@
 import {
-  placeTooltip,
+  measureTooltip,
   pointInBounds,
   sceneToClient,
   viewportBounds
 } from "./tooltip-position.js";
+import {
+  deferredPortalPosition,
+  positionTooltip
+} from "./tooltip-position-batch.js";
 const portal = {
   id: "portal",
   create: createPortal
@@ -76,13 +80,16 @@ function createPortal(context, initialOptions) {
       position: "fixed",
       right: "auto",
       bottom: "auto",
-      margin: "0"
+      margin: "0",
+      overflow: "visible"
     });
   }
-  function position(next) {
+  function preparePosition(next) {
     positionContext = next;
     startListening();
     configureParent();
+  }
+  function measurePosition(next) {
     const anchor = sceneToClient(
       next.surface.element,
       next.scene.width,
@@ -91,15 +98,9 @@ function createPortal(context, initialOptions) {
     );
     const boundary = viewportBounds(document);
     if (!anchor || boundary.right <= boundary.left || boundary.bottom <= boundary.top || !pointInBounds(anchor, boundary)) {
-      hide(false);
-      return false;
+      return;
     }
-    element.removeAttribute("hidden");
-    if (usesPopover && !showPopover()) {
-      popoverFailed = true;
-      moveToFallback();
-    }
-    placeTooltip(
+    return () => measureTooltip(
       element,
       anchor.x,
       anchor.y,
@@ -107,7 +108,50 @@ function createPortal(context, initialOptions) {
       next.placement,
       next.offset
     );
+  }
+  function show() {
+    element.removeAttribute("hidden");
+    if (usesPopover && !showPopover()) {
+      popoverFailed = true;
+      moveToFallback();
+    }
+  }
+  function position(next) {
+    preparePosition(next);
+    const measure = measurePosition(next);
+    if (!measure) {
+      hide(false);
+      return false;
+    }
+    show();
+    measure()();
     return true;
+  }
+  function deferPosition(next) {
+    preparePosition(next);
+    positionTooltip(() => {
+      if (positionContext !== next) return;
+      const measure = measurePosition(next);
+      if (!measure) {
+        return () => {
+          if (positionContext === next) hide(false);
+        };
+      }
+      const needsShow = element.hidden || usesPopover && !popoverIsOpen();
+      const measurePlacement = () => {
+        if (positionContext !== next) return;
+        const write = measure();
+        return () => {
+          if (positionContext === next) write();
+        };
+      };
+      if (!needsShow) return measurePlacement();
+      return () => {
+        if (positionContext !== next) return;
+        show();
+        positionTooltip(measurePlacement);
+      };
+    });
   }
   function moveToFallback() {
     hidePopover();
@@ -159,12 +203,13 @@ function createPortal(context, initialOptions) {
     }
   }
   configureParent();
-  return {
+  const instance = {
     update(nextOptions) {
       options = nextOptions;
       void options;
     },
     position,
+    [deferredPortalPosition]: deferPosition,
     hide,
     destroy() {
       positionContext = void 0;
@@ -178,6 +223,7 @@ function createPortal(context, initialOptions) {
       delete element.dataset.tsChartTooltipPortal;
     }
   };
+  return instance;
 }
 export {
   portal

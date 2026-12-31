@@ -157,7 +157,7 @@ export function initColorPicker(
   }
 
   /** @type {HTMLElement | null} */
-  let setsDivider = null;
+  let setsDivider;
 
   function syncSetsVisibility() {
     pickerEl.classList.toggle("color-picker--sets-open", setsOpen);

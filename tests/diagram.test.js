@@ -25,7 +25,7 @@ function stubDiagramEl({ ariaLabel = null, sourceText = null } = {}) {
 }
 
 test("MERMAID_VERSION is pinned", () => {
-  assert.equal(MERMAID_VERSION, "11.16.1");
+  assert.equal(MERMAID_VERSION, "13.0.0");
   assert.equal(EMPTY_DIAGRAM_SOURCE_MESSAGE, "Diagram source is empty");
 });
 

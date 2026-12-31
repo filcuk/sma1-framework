@@ -7,6 +7,10 @@ import {
   visualValue
 } from "./mark.js";
 import { createMarkWithScaleValues } from "./mark-with-scale-values.js";
+import {
+  markStatesMayUseCornerRadii,
+  resolveSceneRectRadius
+} from "./rect-radius-state-internal.js";
 import { valueKey } from "./scales.js";
 function waffleY(source, options) {
   return waffle(source, options, "y");
@@ -18,6 +22,7 @@ function waffle(source, options, orientation) {
   const data = Array.isArray(source) ? source : Array.from(source);
   const unit = options.unit ?? 1;
   const gap = options.gap ?? 1;
+  const stateMayUseCornerRadii = markStatesMayUseCornerRadii(options.states);
   const fixedMultiple = orientation === "y" ? options.columns : options.rows;
   if (!isFiniteNumber(unit) || unit <= 0) {
     throw new TypeError("waffle: unit must be a positive finite number");
@@ -125,7 +130,10 @@ function waffle(source, options, orientation) {
                     y: fragment.y,
                     width: fragment.width,
                     height: fragment.height,
-                    radius: fragment.complete ? options.radius : void 0,
+                    ...resolveSceneRectRadius(
+                      fragment.complete ? options.radius : void 0,
+                      stateMayUseCornerRadii
+                    ),
                     interaction: { point },
                     style: {
                       fill,
@@ -154,7 +162,8 @@ function waffle(source, options, orientation) {
         }
       };
     },
-    options.motion
+    options.motion,
+    options.renderer
   );
 }
 function materializeSegments(values, unit, round) {

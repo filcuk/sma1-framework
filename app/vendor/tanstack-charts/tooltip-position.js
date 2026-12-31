@@ -4,7 +4,7 @@ import {
 import {
   resolveChartTooltipPlacement as resolveChartTooltipPlacement2
 } from "./tooltip-placement.js";
-function placeTooltip(tooltip, anchorX, anchorY, boundary, placement, offset) {
+function measureTooltip(tooltip, anchorX, anchorY, boundary, placement, offset) {
   const width = tooltip.offsetWidth;
   const height = tooltip.offsetHeight;
   const resolved = resolveChartTooltipPlacement(
@@ -14,9 +14,11 @@ function placeTooltip(tooltip, anchorX, anchorY, boundary, placement, offset) {
     placement,
     offset
   );
-  tooltip.style.left = `${resolved.left}px`;
-  tooltip.style.top = `${resolved.top}px`;
-  tooltip.dataset.placement = resolved.placement;
+  return () => {
+    tooltip.style.left = `${resolved.left}px`;
+    tooltip.style.top = `${resolved.top}px`;
+    tooltip.dataset.placement = resolved.placement;
+  };
 }
 function sceneToClient(element, width, height, position) {
   const bounds = element.getBoundingClientRect();
@@ -39,7 +41,7 @@ function pointInBounds(point, bounds) {
   return point.x >= bounds.left && point.x <= bounds.right && point.y >= bounds.top && point.y <= bounds.bottom;
 }
 export {
-  placeTooltip,
+  measureTooltip,
   pointInBounds,
   resolveChartTooltipPlacement2 as resolveChartTooltipPlacement,
   sceneToClient,

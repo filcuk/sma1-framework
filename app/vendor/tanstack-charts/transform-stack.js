@@ -1,7 +1,12 @@
 import { stackValues } from "./stack-internal.js";
 import {
 } from "./transform.js";
-import { toArray, transformValues } from "./transform-internal.js";
+import {
+  isChartValue,
+  isFiniteNumber,
+  toArray,
+  transformValues
+} from "./transform-internal.js";
 function stackRowsY(source, options) {
   const data = toArray(source);
   const positions = transformValues(data, options.x);
@@ -77,12 +82,6 @@ function stackRowsX(source, options) {
       }
     ];
   });
-}
-function isFiniteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value);
-}
-function isChartValue(value) {
-  return typeof value === "string" || typeof value === "number" && Number.isFinite(value) || value instanceof Date && Number.isFinite(value.getTime());
 }
 function isChartKey(value) {
   return typeof value === "string" || typeof value === "number";
