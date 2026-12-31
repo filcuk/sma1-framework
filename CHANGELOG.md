@@ -12,11 +12,12 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 - Tabular input: **Ctrl/Cmd+Shift+V** in a cell inserts the raw clipboard text into that cell instead of parsing it as a table.
 - Tabular input text cells hold multi-line values: they are now single-row `<textarea>` elements that grow with their line breaks. **Shift+Enter** / **Alt+Enter** insert a line break (Enter still moves down), and Up / Down move between a cell's lines before changing row. Number and logical cells are unchanged. Fork CSS or scripts that target text cells as `input.tabular-input-cell` should use `.tabular-input-cell--text` (or `[data-tabular-input-cell]`).
-
+- Clipboard helpers `pasteFromClipboard()` and `clipboardReadUsesPasteMenu()` in `app/utils/clipboard.js`: one Paste-button flow (read, plus Ctrl+V capture where needed) shared by code block and tabular input.
 - Page navigation: `data-page-nav-label` on a heading overrides its nav link text. `initShell()` now returns `{ pageNav }` (the `initPageNavPanel` instance, or `null` when disabled) so apps can call `rebuild()` after adding or removing headings.
 
 ### Fixed
 
+- Paste buttons (code block, tabular input) in Firefox and Safari: the browser’s own **Paste** menu still works, and the button now also accepts **Ctrl+V** at the same time with a “Click Paste or press Ctrl+V” hint. `readText()` no longer retries via `clipboard.read()` after a dismissed menu, which showed the menu a second time.
 - Page navigation links stay in sync when a listed heading’s text or `data-page-nav-label` changes (previously the label was read once at build, so headings rewritten at runtime kept their load-time text).
 - Tabular input paste parses TSV the way Excel writes it (quoted fields, `""` escapes, tabs and line breaks inside quotes), so a copied multi-line Excel cell pastes into one cell instead of splitting into rows. `isTabularClipboardText()` now treats a quoted single cell as a single-cell paste, and the unquoted value goes in at the caret.
 

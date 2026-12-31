@@ -37,7 +37,7 @@ import { createIcon } from "../utils/icons.js";
 import { initToggle } from "./toggle.js";
 import { initPopupMenu } from "../utils/menu.js";
 import { onDocumentClickOutside, onDocumentEscape } from "../utils/document-listeners.js";
-import { copyText, readText, armPasteCapture } from "../utils/clipboard.js";
+import { copyText, pasteFromClipboard } from "../utils/clipboard.js";
 import {
   prepareButtonLabelFlash,
   setButtonLabelFlash,
@@ -814,11 +814,11 @@ export function initTabularInput(
   }
 
   /**
-   * Active “press Ctrl+V” capture when Clipboard API read is unavailable.
+   * Pending footer paste (clipboard read and / or “press Ctrl+V” capture).
    * @type {{
    *   button: HTMLButtonElement,
    *   reset: () => void,
-   *   capture: ReturnType<typeof armPasteCapture>,
+   *   paste: ReturnType<typeof pasteFromClipboard>,
    * } | null}
    */
   let pasteCaptureSession = null;
@@ -2130,15 +2130,9 @@ export function initTabularInput(
       return;
     }
 
-    // Start read while the click's user activation is still fresh.
-    const readPromise = readText();
-    closeTooltip();
-
-    let text = await readPromise;
-    if (text === null) {
-      text = await waitForPasteViaShortcut(opts.button, opts.reset);
-      if (text === null) return;
-    }
+    // Starts the read synchronously, while the click's user activation is fresh.
+    const text = await waitForClipboardText(opts.button, opts.reset);
+    if (text === null) return;
 
     const matrix = parseClipboardTable(text);
     const ok = replaceTableFromMatrix(matrix, {
@@ -2156,37 +2150,50 @@ export function initTabularInput(
   }
 
   /**
-   * End an armed paste-capture session (cancels the shared capture).
+   * End an armed paste session (cancels the pending read / Ctrl+V capture).
    */
   function endPasteCapture() {
     const session = pasteCaptureSession;
     if (!session) return;
     pasteCaptureSession = null;
-    session.capture.cancel();
+    session.paste.cancel();
     session.reset();
   }
 
   /**
-   * When Clipboard API read is blocked, arm a one-shot document paste listener
-   * and prompt for Ctrl+V (same data path as in-grid paste).
+   * Read the clipboard for a footer Paste button via {@link pasteFromClipboard}.
+   * Where the browser shows its own Paste menu, that menu still works and
+   * Ctrl+V is accepted too; when the read is blocked, prompt for Ctrl+V.
    * @param {HTMLButtonElement} button
    * @param {() => void} reset
    * @returns {Promise<string | null>}
    */
-  function waitForPasteViaShortcut(button, reset) {
+  function waitForClipboardText(button, reset) {
     endPasteCapture();
 
-    setButtonLabelFlash(button, "Ctrl+V");
-    button.setAttribute("aria-label", "Press Control V to paste");
-    button.dataset.tooltip = "Press Ctrl+V to paste";
-    button.dataset.tooltipTone = "error";
-    announce("Press Control V to paste");
+    const paste = pasteFromClipboard({
+      timeoutMs: 15000,
+      onShortcutHint(reason) {
+        if (pasteCaptureSession?.paste !== paste) return;
+        setButtonLabelFlash(button, "Ctrl+V");
+        if (reason === "menu") {
+          button.setAttribute("aria-label", "Choose Paste or press Control V");
+          button.dataset.tooltip = "Click Paste or press Ctrl+V";
+          delete button.dataset.tooltipTone;
+          announce("Choose Paste or press Control V");
+        } else {
+          button.setAttribute("aria-label", "Press Control V to paste");
+          button.dataset.tooltip = "Press Ctrl+V to paste";
+          button.dataset.tooltipTone = "error";
+          announce("Press Control V to paste");
+        }
+      },
+    });
+    pasteCaptureSession = { button, reset, paste };
+    closeTooltip();
 
-    const capture = armPasteCapture({ timeoutMs: 15000 });
-    pasteCaptureSession = { button, reset, capture };
-
-    return capture.promise.then((text) => {
-      if (pasteCaptureSession?.capture === capture) {
+    return paste.promise.then((text) => {
+      if (pasteCaptureSession?.paste === paste) {
         pasteCaptureSession = null;
         reset();
       }

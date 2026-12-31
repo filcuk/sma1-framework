@@ -3435,7 +3435,7 @@ Editable data grid for collecting rows of typed values. Mount an empty `.tabular
 - Re-detects each column’s type from its full values (number → logical → text), then coerces cells.
 - A single-cell paste (including a quoted multi-line Excel cell) goes into the focused cell at the caret, unquoted.
 - Unquoted multi-line text pastes as rows (spreadsheets copy a column that way). Press **Ctrl+Shift+V** (**⌘⇧V**) in a cell to insert the raw clipboard text into that one cell instead.
-- Footer **Paste** / **Paste with Headers** read the clipboard (secure context) and replace the entire grid; empty header cells fall back to `Column N`; a headers-only clipboard yields one blank data row. If clipboard read is blocked, the button prompts for **Ctrl+V** and captures the next paste.
+- Footer **Paste** / **Paste with Headers** read the clipboard (secure context) and replace the entire grid; empty header cells fall back to `Column N`; a headers-only clipboard yields one blank data row. If clipboard read is blocked, the button prompts for **Ctrl+V** and captures the next paste. In browsers that show their own **Paste** menu for clipboard reads (Firefox, Safari), that menu still works and the button also accepts **Ctrl+V** (“Click Paste or press Ctrl+V”); whichever comes first is used.
 
 **Keyboard**
 
@@ -3771,7 +3771,7 @@ initExpandableSurfaces(document);
 
 **Hover surface actions** — set `data-code-surface-actions` to `copy`, `maximize`, or both (`none` / empty / `false` hides the strip). Legacy `data-code-copy="false"` omits surface copy. When `data-expandable-surface` is present and surface actions are omitted, defaults include `copy,maximize`.
 
-Line numbers require highlighting to be on. In `select` and `edit` modes, hovering a code line or its gutter number applies the standard accent-tinted hover background; clicking a gutter number selects that line's text. Triple-clicking code text selects the whole block. Copy/paste use [`app/utils/clipboard.js`](app/utils/clipboard.js) (Clipboard API with insecure-context fallbacks).
+Line numbers require highlighting to be on. In `select` and `edit` modes, hovering a code line or its gutter number applies the standard accent-tinted hover background; clicking a gutter number selects that line's text. Triple-clicking code text selects the whole block. Copy/paste use [`app/utils/clipboard.js`](app/utils/clipboard.js) (Clipboard API with insecure-context fallbacks). Custom Paste buttons should call `pasteFromClipboard({ onShortcutHint })` synchronously in the click handler: it starts the read, also arms a one-shot **Ctrl+V** capture where the browser gates reads behind its own Paste menu (`clipboardReadUsesPasteMenu()`, detected via the `clipboard-read` permission, no user-agent sniffing) or the read is denied, and resolves with the first text (or `null` on Escape / timeout / `cancel()`). `onShortcutHint("menu" | "blocked")` lets the button show the matching prompt.
 
 **Interaction modes** — set `data-code-mode` on `.code-block`:
 
