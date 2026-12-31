@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "0.14.0",
-  "generatedAt": "2026-12-31T11:52:48.731Z",
+  "generatedAt": "2026-12-31T11:56:01.330Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -48,7 +48,7 @@
       "sha256": "56fffd2343d35d92708af948453ec963f99db507b61f924bc0d62d5ecb5b5863"
     },
     "app/components/code-block.js": {
-      "sha256": "15e2f599a9c5097d1d85f550ff2623c18ee7a1f3b3db8540ec920e75730276ba"
+      "sha256": "f6b595eb8dd109f0e0008cf61de6d64f75bd33695c179480358088ac63b54ccf"
     },
     "app/components/color-input.js": {
       "sha256": "3ac48a3018c93a7d069967caee75d1fc5186f839e42dd14d22be05c582ca6e92"
@@ -705,7 +705,7 @@
       "sha256": "ed4385685bcf2d4935c8dbbab4bde16603da1329e092d2bf36c3dadd67e9a85c"
     },
     "app/vendor/prism/prism.min.js": {
-      "sha256": "11d136a060e78db4a558573a4fdc1a282c89f014c79de9221334d8c971707d0d"
+      "sha256": "ed5ea2ce218febaea989b0734596bf218694488a4e92b6f107c6536d5675e04b"
     },
     "app/vendor/tanstack-charts/README.md": {
       "sha256": "477cf3b4b0d288624e106a9a29d45c7de72d3a3217ebde994100c1be0973eed8"

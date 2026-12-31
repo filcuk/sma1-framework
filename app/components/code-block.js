@@ -29,6 +29,20 @@
  * Edit mode uses a transparent textarea over a highlighted `<pre>`.
  * Maximize requires `data-expandable-surface` + `initExpandableSurfaces()`;
  * toolbar Maximize uses `data-expandable-surface-open`.
+ *
+ * Vendor: Prism UMD (`window.Prism`) under `app/vendor/prism/` — load
+ * `prism.min.js`, then language components, then `prism-line-numbers.min.js`
+ * (all `defer`, placed before the page's module script). Without Prism,
+ * blocks render as plain text.
+ *
+ * Refresh vendor (maintainer):
+ *   1. `https://cdn.jsdelivr.net/npm/prismjs@<version>/prism.min.js`
+ *        → `app/vendor/prism/prism.min.js`
+ *   2. `npm pack prismjs@<version>` — copy
+ *      `package/components/prism-<lang>.min.js` and
+ *      `package/plugins/line-numbers/prism-line-numbers.min.js`
+ *        → `app/vendor/prism/`
+ *   3. Bump `PRISM_VERSION` below.
  */
 
 import { setHidden } from "../utils/dom.js";
@@ -41,6 +55,9 @@ import {
 } from "../utils/button-label.js";
 import { createIcon } from "../utils/icons.js";
 import { flashTooltip } from "./tooltip.js";
+
+/** @type {const} */
+export const PRISM_VERSION = "1.30.0";
 
 const LANGUAGE_RE = /language-([\w-]+)/;
 const CODE_MODES = ["view", "select", "edit"];
