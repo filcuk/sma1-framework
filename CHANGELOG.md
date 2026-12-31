@@ -8,6 +8,12 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-31
+
+### Fixed
+
+- Emoji such as `⬜` (U+2B1C) render as colour emoji in code blocks instead of an outlined text glyph from the monospace font (Cascadia Code on Windows). `body` and the code block `pre` / editor now use `font-variant-emoji: unicode`, so emoji-default characters prefer the emoji font while text-default ones (`©`, `™`, `↔`) stay text. Browsers without `font-variant-emoji` keep the previous rendering.
+
 ## [0.15.0] - 2026-12-31
 
 ### Changed
@@ -402,7 +408,8 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Accordion, date/time picker, combobox.
 - Radio and related form control polish; banner lifetime / expire indicator.
 
-[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/filcuk/sma1-framework/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/filcuk/sma1-framework/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/filcuk/sma1-framework/compare/v0.13.6...v0.14.0
 [0.13.6]: https://github.com/filcuk/sma1-framework/compare/v0.13.5...v0.13.6

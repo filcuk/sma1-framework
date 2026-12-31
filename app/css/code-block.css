@@ -117,6 +117,8 @@
   font-weight: var(--code-font-weight);
   font-style: var(--code-font-style);
   font-variant-ligatures: none;
+  /* Keep in sync with `.code-block-editor` so overlay glyph widths match. */
+  font-variant-emoji: unicode;
   line-height: var(--code-line-height);
   letter-spacing: var(--code-letter-spacing);
   word-spacing: var(--code-word-spacing);
@@ -154,6 +156,7 @@
   font-weight: inherit;
   font-style: inherit;
   font-variant-ligatures: inherit;
+  font-variant-emoji: inherit;
   line-height: inherit;
   letter-spacing: inherit;
   word-spacing: inherit;
@@ -279,6 +282,8 @@
   font-weight: var(--code-font-weight);
   font-style: var(--code-font-style);
   font-variant-ligatures: none;
+  /* Textarea UA font reset drops the inherited value; match the highlighted `pre`. */
+  font-variant-emoji: unicode;
   line-height: var(--code-line-height);
   letter-spacing: var(--code-letter-spacing);
   word-spacing: var(--code-word-spacing);
