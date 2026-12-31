@@ -8,6 +8,8 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-31
+
 ### Changed
 
 - Agent rules moved from `.cursor/rules/*.mdc` to Claude rules under `.claude/rules/*.md` (always-on rules have no frontmatter; scoped rules use `paths:`). `conventional-commits.mdc` dropped. Forks: `npm run sync:framework -- --prune` installs the new rules and deletes the old `.mdc` files (manifest `agent.rulesPreviousFiles`).
@@ -18,44 +20,15 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - **Breaking (charts):** TanStack Charts updated from 0.9.0 to 1.7.2 (stable 1.x compatibility contract; same `d3-scale` 4.0.2 / `d3-shape` 3.2.0 pins and import map). Chart definitions must move root `x` / `y` options under `scales: { x, y }` (both entries required; `null` for an unused dimension) — otherwise `defineChart` throws "Chart scales must define reserved `x` and `y` entries". Demo and `USAGE.md` updated; forks that author charts must update their definitions when migrating.
 - **Breaking (diagrams):** Mermaid updated from 11.16.1 to 13.0.0 (v13 core rewrite; `initialize` / `render` usage and `securityLevel: "strict"` unchanged). The vendored plain `mermaid` build no longer renders math in labels (`$$…$$` shows as TeX), Font Awesome icons, or HTML labels — those are separate `@mermaid-js/mermaid-max` plugins. Diagrams use Mermaid’s new default look. Chunks moved from `app/vendor/mermaid/chunks/mermaid.esm.min/` to `app/vendor/mermaid/chunks/`; forks using diagrams should delete the old `chunks/mermaid.esm.min/` folder after syncing (sync does not prune files under a vendored directory).
 
+### Fixed
+
+- Code block line-number gutter (and sticky editor / surface actions) no longer paints over dropdown menus opened from a neighbouring low `z-index` stacking context: `.code-block-body` now uses `isolation: isolate`. `.image-preview` isolates its meta / surface-action layers the same way. (Model / toolpath previews are left unisolated because their fixed rendering-mode menu must escape the host.)
+
 ### Security
 
 - Rich text editor no longer sends Toast UI usage statistics (a Google Analytics beacon with the page hostname) on every editor init: `initRichTextEditor` passes `usageStatistics: false` unless you opt in with `usageStatistics: true`.
 
-### Fixed
-
-- Code block line-number gutter (and sticky editor / surface actions) no longer paints over dropdown menus opened from a neighbouring low `z-index` stacking context: `.code-block-body` now uses `isolation: isolate`. `.image-preview` isolates its meta / surface-action layers the same way. (Model / toolpath previews are left unisolated because their fixed rendering-mode menu must escape the host.)
-- Hover tooltips dismiss on pointer-up away from tip sources, and focus tips require `:focus-visible` so mouse / programmatic focus (e.g. closing a dropdown) does not leave a stuck tip.
-- Icon-only `.btn.btn-icon.dropdown-trigger` keeps centred glyphs (labeled triggers stay start-aligned).
-- Button icons align consistently: labeled buttons use a child `data-icon` host (or `createIcon` + `.btn-icon-svg`); icon-only stays on `.btn-icon`. Shared gap, `display` / `flex-shrink`, and size rules live in `controls-buttons.css` (labeled glyphs 1rem; icon-only 1.25rem / slim 1rem). Hover alternate icons via `data-icon-hover` / `createIconSwap()` (`.btn-icon-swap`); click / pressed alternate icons via existing `initToggleButton` `data-toggle-button-icon-off` / `-on`.
-- G-code metadata now prefers exact slicer fields, so nozzle, layer height, filament quantities, and duration are not overwritten by unrelated settings; the demo also shows filament metres and perimeters.
-- Code block view/select with line numbers: horizontal scrollbar sits flush with the block (padding moved from `pre` onto `code` / gutter rows so the scrollport fills the block). Edit mode was already correct via the inset textarea.
-- Anchored popovers hide while their target is fully off-screen (instead of clamping to a viewport edge) and show again when the anchor returns.
-- Tutorial navigation (`next` / `back` / `goTo` / `start`) uses one showable-step resolver (`when` + resolvable target). Back over a missing target no longer ends the tour; `goTo(i)` jumps to the nearest showable step instead of walking a one-way ray that could stop the tour.
-- Dropdown / combobox / also-see auto grid stores column count on `data-grid-cols` (not an inline custom property), so the also-see narrow-viewport single-column rule can apply. Grid keyboard and selection joins follow visual columns across full-span group rows.
-- Corrected **Available features** module paths in `USAGE.md` (pre-move `app/*.js` links). Clarified heading-link disable order and also-see `accent` vs `accentHover` roles.
-- Press feedback hover / selected fills use `--control-hover-mix` / `--control-selected-mix` (no hardcoded 6% / 12%). Selected `.btn-toggle:active` uses `--control-press-mix`. Dropped dead `.combo-menu-item` selectors from grid-only menu rules.
-- Combobox hosts elevate with `.is-popup-open` while the suggestion list is open (same stacking fix as dropdown / combo). Table row hover, time-picker duration mode, slim-size APIs, and tri-state cycle scope documented in `USAGE.md` / `DESIGN.md`.
-- Date / time / duration field CSS shares one trigger, popup shell, icon, and quick-action bar block in `controls-fields.css` (duration popups reuse `.time-picker-popup`).
-- Documented time-panel **00:00** / **Now** defaults per host (standalone time picker, duration mode, duration input, date+time combined picker).
-- File fullscreen overlay keeps dragover highlight for the whole file drag (CSS previously only styled `.file--large.is-dragover`), hides the browse secondary line while drag-activated, and ends the session on window leave / `dragend`. Strict `accept` shows reject chrome (`is-drag-reject`, forbidden cursor) on incompatible drags for fullscreen, large dropzones, and drop-active rows.
-- Manually shown `.file--fullscreen` overlays are dismissible by default (backdrop click + close control); opt out with `fullscreenDismissible: false` / `data-file-fullscreen-dismissible="false"`. Drag-activated sessions hide dismiss chrome.
-- Expand supports `.expand--full` for panel-width disclosures (no `max-width: 32rem` cap). Panel splits followed by `.panel-follow` no longer bleed their bottom margin into that content.
-
-### Changed
-
-- Footer theme toggle is a muted segmented control (`.segmented-control--muted`) with Light / Dark / System tooltips, instead of bespoke `.theme-toggle` markup. Segmented control is always shipped with the shell.
-- Dialog and popover dismiss controls match the file fullscreen overlay close (bordered surface button + `clear` icon) instead of a text `×` / slim icon button.
-- About dialog demo drops Huh? / Uhh… stages; the footer link is **Repository** and shows immediately when no stages are present (`data-about-final`). Progressive stages remain optional in `initAboutDialog`.
-- Hover/focus tooltips no longer show on disabled controls by default (`disabled`, `aria-disabled="true"`, or a host `*--disabled` class). Opt in with `data-tooltip-when-disabled`. Timer and persistent tips are unchanged.
-- Slider thumb is centred on the track value (overhangs the track at min / max) instead of keeping the thumb fully inside the track ends.
-- File rows with upload enabled clear to an empty upload placeholder on remove by default (`removeMode: "clear"` / `data-file-remove-mode`); use `detach` to remove the row. Optional `emptyLabel` / `data-file-empty-label`. Cleared slots hide download / remove segments, promote the main segment to upload, and set main-segment tooltips for download / upload / remove actions. Action segments tip **Download** / **Upload** / **Replace** / **Remove**. When only one action is active, the row collapses to a single control (icon on the main).
-- Large `.file--large` hosts hide the drop prompt when the selection is full by default for single-file mode (`hidePromptWhenFull`; multi-file keeps the prompt). Set `data-file-hide-prompt-when-full` / `hidePromptWhenFull` to override.
-- **Breaking (pre-release):** `file-download` and `file-dropzone` are replaced by unified `.file` / `initFile()` — segmented rows, `.file--large` dropzone, and `.file--fullscreen` page-drop overlay. `downloadFile()` and accept helpers live in [`app/components/file.js`](app/components/file.js). Old `.file-download*` / `.file-dropzone*` markup and APIs are removed.
-- Model and toolpath preview home control eases in spherical orbit space (radius / angles), matching OrbitControls motion and avoiding the mid-flight Cartesian zoom dip; snaps when `prefers-reduced-motion`.
-- Image preview meta visibility gains `not-hover` (parity with mesh / toolpath); hover action strip uses `data-image-preview-actions` (`hover` / `always` / `never`) with `:focus-visible` instead of `:focus-within`; `metaExtra` / `setMetaExtra()` accept a string array.
-- Renamed technical identifiers from `template-*` to `framework-*` (e.g. `framework.lock.json`, `FRAMEWORK_VERSION`, `npm run sync:framework`, `migrate-framework` / `release-framework` skills, `icons-framework.js`, `app/css/framework.css`).
-- Segmented control default height matches standard buttons (`--control-height`); add `.segmented-control--slim` for the previous compact size.
+## [0.14.0] - 2026-09-06
 
 ### Added
 
@@ -88,6 +61,83 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - G-code and bgcode toolpath parser and Three.js preview with extrusion/travel lines and layer filtering.
 - Toolpath preview meta strip (segments, layers, current layer, `metaExtra`) with `hover` / `always` / `not-hover` / `never` visibility, matching mesh and image preview.
 - Image and toolpath preview hover meta use `:focus-visible` instead of `:focus-within`, so mouse focus no longer leaves the strip stuck visible after the pointer leaves.
+
+### Changed
+
+- Footer theme toggle is a muted segmented control (`.segmented-control--muted`) with Light / Dark / System tooltips, instead of bespoke `.theme-toggle` markup. Segmented control is always shipped with the shell.
+- Dialog and popover dismiss controls match the file fullscreen overlay close (bordered surface button + `clear` icon) instead of a text `×` / slim icon button.
+- About dialog demo drops Huh? / Uhh… stages; the footer link is **Repository** and shows immediately when no stages are present (`data-about-final`). Progressive stages remain optional in `initAboutDialog`.
+- Hover/focus tooltips no longer show on disabled controls by default (`disabled`, `aria-disabled="true"`, or a host `*--disabled` class). Opt in with `data-tooltip-when-disabled`. Timer and persistent tips are unchanged.
+- Slider thumb is centred on the track value (overhangs the track at min / max) instead of keeping the thumb fully inside the track ends.
+- File rows with upload enabled clear to an empty upload placeholder on remove by default (`removeMode: "clear"` / `data-file-remove-mode`); use `detach` to remove the row. Optional `emptyLabel` / `data-file-empty-label`. Cleared slots hide download / remove segments, promote the main segment to upload, and set main-segment tooltips for download / upload / remove actions. Action segments tip **Download** / **Upload** / **Replace** / **Remove**. When only one action is active, the row collapses to a single control (icon on the main).
+- Large `.file--large` hosts hide the drop prompt when the selection is full by default for single-file mode (`hidePromptWhenFull`; multi-file keeps the prompt). Set `data-file-hide-prompt-when-full` / `hidePromptWhenFull` to override.
+- **Breaking (pre-release):** `file-download` and `file-dropzone` are replaced by unified `.file` / `initFile()` — segmented rows, `.file--large` dropzone, and `.file--fullscreen` page-drop overlay. `downloadFile()` and accept helpers live in [`app/components/file.js`](app/components/file.js). Old `.file-download*` / `.file-dropzone*` markup and APIs are removed.
+- Model and toolpath preview home control eases in spherical orbit space (radius / angles), matching OrbitControls motion and avoiding the mid-flight Cartesian zoom dip; snaps when `prefers-reduced-motion`.
+- Image preview meta visibility gains `not-hover` (parity with mesh / toolpath); hover action strip uses `data-image-preview-actions` (`hover` / `always` / `never`) with `:focus-visible` instead of `:focus-within`; `metaExtra` / `setMetaExtra()` accept a string array.
+
+### Fixed
+
+- Hover tooltips dismiss on pointer-up away from tip sources, and focus tips require `:focus-visible` so mouse / programmatic focus (e.g. closing a dropdown) does not leave a stuck tip.
+- Icon-only `.btn.btn-icon.dropdown-trigger` keeps centred glyphs (labeled triggers stay start-aligned).
+- Button icons align consistently: labeled buttons use a child `data-icon` host (or `createIcon` + `.btn-icon-svg`); icon-only stays on `.btn-icon`. Shared gap, `display` / `flex-shrink`, and size rules live in `controls-buttons.css` (labeled glyphs 1rem; icon-only 1.25rem / slim 1rem). Hover alternate icons via `data-icon-hover` / `createIconSwap()` (`.btn-icon-swap`); click / pressed alternate icons via existing `initToggleButton` `data-toggle-button-icon-off` / `-on`.
+- G-code metadata now prefers exact slicer fields, so nozzle, layer height, filament quantities, and duration are not overwritten by unrelated settings; the demo also shows filament metres and perimeters.
+- File fullscreen overlay keeps dragover highlight for the whole file drag (CSS previously only styled `.file--large.is-dragover`), hides the browse secondary line while drag-activated, and ends the session on window leave / `dragend`. Strict `accept` shows reject chrome (`is-drag-reject`, forbidden cursor) on incompatible drags for fullscreen, large dropzones, and drop-active rows.
+- Manually shown `.file--fullscreen` overlays are dismissible by default (backdrop click + close control); opt out with `fullscreenDismissible: false` / `data-file-fullscreen-dismissible="false"`. Drag-activated sessions hide dismiss chrome.
+- Expand supports `.expand--full` for panel-width disclosures (no `max-width: 32rem` cap). Panel splits followed by `.panel-follow` no longer bleed their bottom margin into that content.
+
+## [0.13.6] - 2026-08-29
+
+### Changed
+
+- Maximised image preview is larger.
+
+### Fixed
+
+- Code block regression that left a gap at the end of the block, and conflicts between multiple code blocks on one page.
+
+## [0.13.5] - 2026-08-29
+
+### Changed
+
+- Maximised code block view is larger.
+
+## [0.13.4] - 2026-08-29
+
+### Fixed
+
+- Code block alignment issues.
+
+## [0.13.3] - 2026-08-28
+
+### Added
+
+- Code block line highlight and line selection, with a selection border indicator.
+- Image preview custom meta option.
+- Always-applied framework ownership rule for app agents; improved `manage-color` skill guidance.
+
+### Fixed
+
+- Code block: triple-click selects all, view-mode selection style, and intermittently unresponsive scrollbar.
+- Image preview reports SVG dimensions correctly.
+- Shell parameter now disables page navigation as documented.
+- Colour picker no longer closes when selecting text in its inputs; static control alignment in menus.
+
+## [0.13.2] - 2026-08-26
+
+### Fixed
+
+- Code block view/select with line numbers: horizontal scrollbar sits flush with the block (padding moved from `pre` onto `code` / gutter rows so the scrollport fills the block). Edit mode was already correct via the inset textarea.
+
+## [0.13.1] - 2026-08-26
+
+### Fixed
+
+- Anchored popovers hide while their target is fully off-screen (instead of clamping to a viewport edge) and show again when the anchor returns.
+
+## [0.13.0] - 2026-08-25
+
+### Added
+
 - Dropdown auto grid: `data-dropdown-grid-min` (and related `data-dropdown-grid*` attributes) switch long menus to a multi-column layout; `data-dropdown-grid="false"` keeps a single column. Footer **also see** and **combobox** lists use the same grid (`data-combobox-grid*`, `alsoSeeMenuColumns()`).
 - Banner style variations (`banner-question`, `banner-example`, `banner-quote`, `banner-tip`) reuse warning, important, note, and success tokens; optional rotation via `data-banner-variations`, `data-banner-rotate`, and `setBannerVariation()`.
 - Heading links can be disabled per app (`initShell({ headingLinks: false })` or `data-no-heading-links` on `<html>`) or per heading (`data-no-heading-link`).
@@ -95,6 +145,22 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Button label flash helpers ([`app/utils/button-label.js`](app/utils/button-label.js)): `.btn-label-flash` + `prepareButtonLabelFlash()` / `flashButtonLabel()` for in-place Copy → Copied feedback; `lockWidth` auto-measure defaults on (pass `false` to skip). Code block and tabular input labeled clipboard actions use this pattern.
 - Click press feedback for enabled toggle buttons, menu items, combobox options, and chips via `:active` tint (combobox options use `.is-pressed` because option `mousedown` `preventDefault` keeps the input focused and suppresses `:active`). Extended to file dropzone, colour-set swatches, table sort, legend chips, segmented control, pagination, tabs, and theme toggle; hover mixes use `--control-hover-mix` where they were still hardcoded.
 - Tutorial scripts accept `when` on steps and nested `{ when, steps }` groups. Navigation and `Step {n} of {N}` follow currently showable steps (eligible `when` and resolvable target).
+
+### Changed
+
+- Renamed technical identifiers from `template-*` to `framework-*` (e.g. `framework.lock.json`, `FRAMEWORK_VERSION`, `npm run sync:framework`, `migrate-framework` / `release-framework` skills, `icons-framework.js`, `app/css/framework.css`).
+- Segmented control default height matches standard buttons (`--control-height`); add `.segmented-control--slim` for the previous compact size.
+
+### Fixed
+
+- Tutorial navigation (`next` / `back` / `goTo` / `start`) uses one showable-step resolver (`when` + resolvable target). Back over a missing target no longer ends the tour; `goTo(i)` jumps to the nearest showable step instead of walking a one-way ray that could stop the tour.
+- Dropdown / combobox / also-see auto grid stores column count on `data-grid-cols` (not an inline custom property), so the also-see narrow-viewport single-column rule can apply. Grid keyboard and selection joins follow visual columns across full-span group rows.
+- Corrected **Available features** module paths in `USAGE.md` (pre-move `app/*.js` links). Clarified heading-link disable order and also-see `accent` vs `accentHover` roles.
+- Press feedback hover / selected fills use `--control-hover-mix` / `--control-selected-mix` (no hardcoded 6% / 12%). Selected `.btn-toggle:active` uses `--control-press-mix`. Dropped dead `.combo-menu-item` selectors from grid-only menu rules.
+- Combobox hosts elevate with `.is-popup-open` while the suggestion list is open (same stacking fix as dropdown / combo). Table row hover, time-picker duration mode, slim-size APIs, and tri-state cycle scope documented in `USAGE.md` / `DESIGN.md`.
+- Date / time / duration field CSS shares one trigger, popup shell, icon, and quick-action bar block in `controls-fields.css` (duration popups reuse `.time-picker-popup`).
+- Documented time-panel **00:00** / **Now** defaults per host (standalone time picker, duration mode, duration input, date+time combined picker).
+- Banner rotation requires `data-banner-expire`; `hideBanner()` resets to the first variation. `prepareButtonLabelFlash()` defaults `lockWidth` to on. Section panel inner gaps use `--panel-gap`.
 
 ## [0.12.3] - 2026-08-19
 
@@ -336,7 +402,18 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Accordion, date/time picker, combobox.
 - Radio and related form control polish; banner lifetime / expire indicator.
 
-[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/filcuk/sma1-framework/compare/v0.14.0...v0.15.0
+[0.14.0]: https://github.com/filcuk/sma1-framework/compare/v0.13.6...v0.14.0
+[0.13.6]: https://github.com/filcuk/sma1-framework/compare/v0.13.5...v0.13.6
+[0.13.5]: https://github.com/filcuk/sma1-framework/compare/v0.13.4...v0.13.5
+[0.13.4]: https://github.com/filcuk/sma1-framework/compare/v0.13.3...v0.13.4
+[0.13.3]: https://github.com/filcuk/sma1-framework/compare/v0.13.2...v0.13.3
+[0.13.2]: https://github.com/filcuk/sma1-framework/compare/v0.13.1...v0.13.2
+[0.13.1]: https://github.com/filcuk/sma1-framework/compare/v0.13.0...v0.13.1
+[0.13.0]: https://github.com/filcuk/sma1-framework/compare/v0.12.3...v0.13.0
+[0.12.3]: https://github.com/filcuk/sma1-framework/compare/v0.12.2...v0.12.3
+[0.12.2]: https://github.com/filcuk/sma1-framework/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/filcuk/sma1-framework/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/filcuk/sma1-framework/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/filcuk/sma1-framework/compare/v0.10.0...v0.11.0
