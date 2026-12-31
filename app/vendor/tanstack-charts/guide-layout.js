@@ -9,6 +9,17 @@ const defaultTypography = {
   direction: "inherit",
   fontScale: 1
 };
+function physicalTextAnchor(side, direction) {
+  if (side === "middle") return "middle";
+  const startsAtLeft = direction !== "rtl";
+  if (side === "left") return startsAtLeft ? "start" : "end";
+  return startsAtLeft ? "end" : "start";
+}
+function logicalTextAnchorOffset(width, anchor, direction) {
+  if (anchor === "middle") return -width / 2;
+  const startsAtLeft = direction !== "rtl";
+  return anchor === "start" === startsAtLeft ? 0 : -width;
+}
 function estimateSceneText(text, style) {
   const fontScale = finitePositive(style.fontScale, 1);
   const fontSize = finiteNonNegative(style.fontSize, defaultFontSize) * fontScale;
@@ -28,7 +39,7 @@ function estimateSceneText(text, style) {
     emWidth * fontSize * weightFactor + Math.max(0, Array.from(text).length - 1) * letterSpacing
   );
   const height = fontSize;
-  const x = style.anchor === "middle" ? -width / 2 : style.anchor === "end" ? -width : 0;
+  const x = logicalTextAnchorOffset(width, style.anchor, style.direction);
   const y = style.baseline === "middle" ? -height / 2 : style.baseline === "hanging" ? 0 : -fontSize * 0.8;
   return { x, y, width, height };
 }
@@ -91,7 +102,39 @@ function resolveGuideMargins(axes, plot, options = {}) {
     bottom = Math.max(bottom, boundsBottom - plotBottom + inset);
     left = Math.max(left, plot.x - boundsLeft + inset);
   });
-  return { top, right, bottom, left };
+  const strokeMargin = { top, right, bottom, left };
+  includeGuideStrokeMargins(strokeMargin, axes, plot);
+  return strokeMargin;
+}
+function includeGuideStrokeMargins(margin, guides, plot) {
+  visitRules(guides, 0, 0, (rule, translateX, translateY) => {
+    const style = rule.style;
+    const extendsGeometry = style?.strokeWidth !== void 0 || style?.lineCap !== void 0 && style.lineCap !== "butt";
+    if (!extendsGeometry || style?.stroke === "none") return;
+    const strokeWidth = style?.strokeWidth ?? 1;
+    if (!Number.isFinite(strokeWidth) || strokeWidth <= 0) return;
+    const halfWidth = strokeWidth / 2;
+    const x1 = rule.x1 + translateX;
+    const x2 = rule.x2 + translateX;
+    const y1 = rule.y1 + translateY;
+    const y2 = rule.y2 + translateY;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const length = Math.hypot(dx, dy);
+    const unitX = length > 0 ? dx / length : 0;
+    const unitY = length > 0 ? dy / length : 0;
+    const cap = style?.lineCap && style.lineCap !== "butt" ? halfWidth : 0;
+    const extendX = Math.abs(unitY) * halfWidth + Math.abs(unitX) * cap;
+    const extendY = Math.abs(unitX) * halfWidth + Math.abs(unitY) * cap;
+    const left = Math.min(x1, x2) - extendX;
+    const right = Math.max(x1, x2) + extendX;
+    const top = Math.min(y1, y2) - extendY;
+    const bottom = Math.max(y1, y2) + extendY;
+    margin.top = Math.max(margin.top, plot.y - top);
+    margin.right = Math.max(margin.right, right - plot.x - plot.width);
+    margin.bottom = Math.max(margin.bottom, bottom - plot.y - plot.height);
+    margin.left = Math.max(margin.left, plot.x - left);
+  });
 }
 function visitLabels(node, translateX, translateY, visit) {
   if (node.kind === "label") {
@@ -103,6 +146,18 @@ function visitLabels(node, translateX, translateY, visit) {
   const childTranslateY = translateY + (node.translateY ?? 0);
   for (const child of node.children) {
     visitLabels(child, childTranslateX, childTranslateY, visit);
+  }
+}
+function visitRules(node, translateX, translateY, visit) {
+  if (node.kind === "rule") {
+    visit(node, translateX, translateY);
+    return;
+  }
+  if (node.kind !== "group") return;
+  const childTranslateX = translateX + (node.translateX ?? 0);
+  const childTranslateY = translateY + (node.translateY ?? 0);
+  for (const child of node.children) {
+    visitRules(child, childTranslateX, childTranslateY, visit);
   }
 }
 function rotateBounds(bounds, originX, originY, degrees) {
@@ -143,7 +198,10 @@ function finitePositive(value, fallback) {
 }
 export {
   estimateSceneText,
+  includeGuideStrokeMargins,
+  logicalTextAnchorOffset,
   measureSceneLabelBounds,
+  physicalTextAnchor,
   resolveGuideMargins,
   withChartTextTypography
 };

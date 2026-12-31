@@ -1,4 +1,4 @@
-import { estimateSceneText } from "./guide-layout.js";
+import { estimateSceneText, logicalTextAnchorOffset } from "./guide-layout.js";
 function createDomTextMeasurer(container) {
   const view = container.ownerDocument.defaultView;
   const CanvasContext = view?.CanvasRenderingContext2D;
@@ -87,7 +87,7 @@ function paintedBounds(measured, options) {
     };
   }
   const width = Number.isFinite(measured.width) ? Math.max(0, measured.width) : 0;
-  const x = options.anchor === "middle" ? -width / 2 : options.anchor === "end" ? -width : 0;
+  const x = logicalTextAnchorOffset(width, options.anchor, options.direction);
   const y = options.baseline === "middle" ? -fontSize / 2 : options.baseline === "hanging" ? 0 : -fontSize * 0.8;
   return { x, y, width, height: fontSize };
 }

@@ -1,13 +1,29 @@
 import { createDecorativeMark } from "./mark-decorative-internal.js";
-import { stripMarkSceneInteraction } from "./mark-scene-filter-internal.js";
+import {
+  collectMarkScenePoints,
+  stripMarkSceneInteraction
+} from "./mark-scene-filter-internal.js";
 function decorative(mark) {
   return createDecorativeMark(
     mark,
-    (scene) => stripMarkSceneInteraction(scene, {
-      conditional: "reject"
-    }),
+    (scene, { id, states }) => stripMarkSceneInteraction(
+      states ? {
+        ...scene,
+        nodes: [
+          {
+            kind: "group",
+            key: `states:${id}`,
+            children: scene.nodes,
+            states: { ...states, points: collectMarkScenePoints(scene) }
+          }
+        ]
+      } : scene,
+      {
+        conditional: "preserve-states"
+      }
+    ),
     {
-      conditional: "reject",
+      conditional: "preserve-states",
       layoutLabels: "preserve"
     }
   );

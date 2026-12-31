@@ -15,17 +15,58 @@ import {
 import {
   createChartCursorHostSession
 } from "./cursor-host-contract.js";
+function resolveChartRenderer(scene, defaultRenderer) {
+  const renderer = findLayerRenderer(scene.nodes, defaultRenderer) ?? findGuideLayerRenderer(scene.focusGuides, defaultRenderer);
+  return renderer?.compose(defaultRenderer) ?? defaultRenderer;
+}
+function findGuideLayerRenderer(guides, defaultRenderer) {
+  for (const guide of guides ?? []) {
+    if (guide.renderer !== void 0 && guide.renderer !== defaultRenderer) {
+      return requiredCompositor(guide.renderer);
+    }
+  }
+  return void 0;
+}
+function findLayerRenderer(nodes, defaultRenderer) {
+  for (const node of nodes) {
+    if (node.renderer !== void 0 && node.renderer !== defaultRenderer) {
+      return requiredCompositor(node.renderer);
+    }
+    if (node.kind === "group") {
+      const renderer = findLayerRenderer(node.children, defaultRenderer);
+      if (renderer) return renderer;
+    }
+  }
+  return void 0;
+}
+function requiredCompositor(renderer) {
+  const candidate = renderer;
+  if (typeof candidate.compose !== "function") {
+    throw new TypeError(
+      `Mark renderer "${renderer.id}" cannot compose chart layers`
+    );
+  }
+  return renderer;
+}
 function mountChartRenderer(container, initialOptions, runtime = createChartRuntime()) {
   resolveTooltipInput(initialOptions.definition.tooltip);
   let options = initialOptions;
   let scene;
   let interactionScene;
   let focusedPoint = null;
+  let notifiedPoints = [];
   let focusSource = "pointer";
+  let emphasisFocus;
   let focusOwner = null;
   let pointerPosition = null;
+  let pointerClientX;
+  let pointerClientY;
   let pinnedKey = null;
   let observer;
+  let observedContentSize;
+  let measuredBounds;
+  let renderedWidth;
+  let renderedHeight;
   let renderFrame;
   let forceScheduledRender = false;
   let scheduledRenderReason;
@@ -62,18 +103,21 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
     const previousCursorPresentation = cursorPresentation;
     const previousCursorBinding = renderedCursorBinding;
     scene = createHostedScene(createScene());
+    renderedWidth = scene.width;
+    renderedHeight = scene.height;
     interactionScene = scene;
+    const renderer = resolveChartRenderer(scene, options.renderer);
     if (!surface) {
-      surface = options.renderer.mount(container, scheduleRender);
+      surface = renderer.mount(container, scheduleRender);
       subscribeToPresentation();
-    } else if (surface.renderer !== options.renderer) {
+    } else if (surface.renderer !== renderer) {
       unsubscribePresentation?.();
       unsubscribePresentation = void 0;
       destroyTooltip();
       destroyHostControls();
       surface.destroy();
       container.replaceChildren();
-      surface = options.renderer.mount(container, scheduleRender);
+      surface = renderer.mount(container, scheduleRender);
       subscribeToPresentation();
       hasRendered = false;
     }
@@ -112,13 +156,16 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       focusOwner = null;
       paintFocus(null, []);
       if (previousFocusedPoint) {
-        options.onFocusChange?.(null);
-        options.onFocusGroupChange?.([]);
+        notifyFocus(null, []);
       }
     } else {
       cursorPresentation = null;
-      const trackedPointer = (focusOwner === "pointer" || focusOwner === "controlled" && focusSource === "pointer") && pinnedKey === null ? pointerPosition : null;
-      const nextFocusedPoints = trackedPointer ? resolvePointerFocus(trackedPointer.x, trackedPointer.y, maxDistance()) : previousFocusedPoint ? (() => {
+      const ownsPointer = focusOwner === "pointer";
+      const trackingPointer = pinnedKey === null && (ownsPointer || pointerPosition && focusOwner === "controlled" && focusSource === "pointer");
+      if (trackingPointer && ownsPointer && reason !== "update") {
+        refreshPointerPosition();
+      }
+      const nextFocusedPoints = trackingPointer ? resolvePointerFocus(pointerPosition) : previousFocusedPoint ? (() => {
         const restored = restoreChartFocusPoint(
           presentedPoints,
           previousFocusedPoint
@@ -129,10 +176,9 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       focusedPoint = nextFocusedPoint;
       if (!nextFocusedPoint) pinnedKey = null;
       if (previousFocusedPoint || nextFocusedPoint || previousCursorPresentation) {
-        if (!trackedPointer) focusSource = "restored";
+        if (!trackingPointer) focusSource = "restored";
         paintFocus(nextFocusedPoint, nextFocusedPoints);
-        options.onFocusChange?.(nextFocusedPoint);
-        options.onFocusGroupChange?.(nextFocusedPoints);
+        notifyFocus(nextFocusedPoint, nextFocusedPoints);
       }
     }
     const onRender = options.onRender;
@@ -140,19 +186,72 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       onRender({ container, scene, surface, interaction });
     }
   };
-  const currentWidth = () => {
-    const width = options.width ?? container.getBoundingClientRect().width;
-    return options.width !== void 0 || width > 0 ? width : void 0;
+  const observesContainerWidth = () => options.width === void 0;
+  const observesContainerHeight = () => options.height === void 0 && !isPositiveFiniteNumber(options.aspectRatio);
+  const currentContainerContentSize = (bounds) => {
+    const styles = view?.getComputedStyle(container);
+    const paddingWidth = cssPixelLength(styles?.paddingLeft) + cssPixelLength(styles?.paddingRight);
+    const paddingHeight = cssPixelLength(styles?.paddingTop) + cssPixelLength(styles?.paddingBottom);
+    const borderWidth = cssPixelLength(styles?.borderLeftWidth) + cssPixelLength(styles?.borderRightWidth);
+    const borderHeight = cssPixelLength(styles?.borderTopWidth) + cssPixelLength(styles?.borderBottomWidth);
+    return {
+      width: contentBoxDimension(
+        styles?.width,
+        styles?.boxSizing,
+        bounds?.width,
+        paddingWidth,
+        borderWidth
+      ),
+      height: contentBoxDimension(
+        styles?.height,
+        styles?.boxSizing,
+        bounds?.height,
+        paddingHeight,
+        borderHeight
+      )
+    };
+  };
+  const currentSize = () => {
+    const measureWidth = observesContainerWidth();
+    const measureHeight = observesContainerHeight();
+    const bounds = (measureWidth || measureHeight) && !observedContentSize ? container.getBoundingClientRect() : void 0;
+    if (bounds) measuredBounds = bounds;
+    const contentSize = measureWidth || measureHeight ? observedContentSize ?? currentContainerContentSize(bounds) : void 0;
+    const width = options.width ?? contentSize?.width;
+    return {
+      width,
+      height: measureHeight ? contentSize?.height : void 0
+    };
+  };
+  const responsiveSizeChanged = () => {
+    const next = currentSize();
+    return observesContainerWidth() && next.width !== void 0 && next.width !== renderedWidth || observesContainerHeight() && next.height !== void 0 && next.height !== renderedHeight;
   };
   const configureObserver = () => {
     observer?.disconnect();
     observer = void 0;
-    if (options.width !== void 0) return;
+    if (observedContentSize) measuredBounds = container.getBoundingClientRect();
+    observedContentSize = void 0;
+    if (!observesContainerWidth() && !observesContainerHeight()) return;
     const ResizeObserverConstructor = view?.ResizeObserver;
     if (!ResizeObserverConstructor) return;
-    observer = new ResizeObserverConstructor(() => {
-      const width = currentWidth();
-      if (width === void 0 || width === scene.width) return;
+    observer = new ResizeObserverConstructor((entries) => {
+      const entry = entries.find((candidate) => candidate.target === container) ?? entries[0];
+      if (entry && !observedContentSize && measuredBounds) {
+        const bounds = container.getBoundingClientRect();
+        const content = currentContainerContentSize(bounds);
+        if (bounds.width === measuredBounds.width && content.width === scene.width) {
+          renderedWidth = positiveFiniteNumber(entry.contentRect.width) ?? renderedWidth;
+        }
+        if (bounds.height === measuredBounds.height && content.height === scene.height) {
+          renderedHeight = positiveFiniteNumber(entry.contentRect.height) ?? renderedHeight;
+        }
+      }
+      observedContentSize = entry ? {
+        width: positiveFiniteNumber(entry.contentRect.width),
+        height: positiveFiniteNumber(entry.contentRect.height)
+      } : void 0;
+      if (!responsiveSizeChanged()) return;
       scheduleRender(false, "resize");
     });
     observer.observe(container);
@@ -162,8 +261,7 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
     scheduledRenderReason = scheduledRenderReason === "layout" || reason === "layout" ? "layout" : "resize";
     if (renderFrame !== void 0) return;
     if (!view?.requestAnimationFrame) {
-      const nextWidth = currentWidth();
-      const shouldRender = forceScheduledRender || nextWidth !== void 0 && nextWidth !== scene.width;
+      const shouldRender = forceScheduledRender || responsiveSizeChanged();
       forceScheduledRender = false;
       const nextReason = scheduledRenderReason ?? "layout";
       scheduledRenderReason = void 0;
@@ -172,8 +270,7 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
     }
     renderFrame = view.requestAnimationFrame(() => {
       renderFrame = void 0;
-      const nextWidth = currentWidth();
-      const shouldRender = forceScheduledRender || nextWidth !== void 0 && nextWidth !== scene.width;
+      const shouldRender = forceScheduledRender || responsiveSizeChanged();
       forceScheduledRender = false;
       const nextReason = scheduledRenderReason ?? "layout";
       scheduledRenderReason = void 0;
@@ -236,8 +333,7 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       focusedPoint = point;
       paintFocus(point, points);
       if (!sameChartPointIdentity(previous, point) || notifyRestored && (previous !== null || point !== null)) {
-        options.onFocusChange?.(point);
-        options.onFocusGroupChange?.(points);
+        notifyFocus(point, points);
       }
       return;
     }
@@ -245,8 +341,7 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
     focusedPoint = null;
     paintFocus(null, []);
     if (previous) {
-      options.onFocusChange?.(null);
-      options.onFocusGroupChange?.([]);
+      notifyFocus(null, []);
     }
   };
   const publishFocusCursor = (points, pinned = interactionIsPinned()) => {
@@ -279,8 +374,24 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
     }
     focusedPoint = point;
     paintFocus(point, points);
-    options.onFocusChange?.(point);
-    options.onFocusGroupChange?.(points);
+    notifyFocus(point, points);
+  };
+  const notifyFocus = (point, points) => {
+    const previous = notifiedPoints;
+    let groupChanged = previous.length !== points.length;
+    if (options.onFocusGroupChange && !groupChanged) {
+      for (let index = 0; index < points.length; index++) {
+        if (!sameFocusObservation(previous[index], points[index])) {
+          groupChanged = true;
+          break;
+        }
+      }
+    }
+    notifiedPoints = points;
+    if (!sameFocusObservation(previous[0] ?? null, point)) {
+      options.onFocusChange?.(point);
+    }
+    if (groupChanged) options.onFocusGroupChange?.(points);
   };
   const dismissTooltip = () => {
     const binding = cursorBinding();
@@ -299,7 +410,7 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       element.focus();
     }
   };
-  const paintFocus = (point, points) => {
+  const paintFocus = (point, points, updateTooltip = true) => {
     paintingFocus = true;
     let paintedScene;
     try {
@@ -309,25 +420,14 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
         source: focusSource,
         pinned: interactionIsPinned()
       } : null;
-      paintedScene = hasCursorPresentation ? surface?.paintFocus(focus, pointerPosition, cursorPresentation) : surface?.paintFocus(focus, pointerPosition);
+      paintedScene = emphasisFocus ? surface?.paintFocus(focus, pointerPosition, cursorPresentation, {
+        stateFocus: emphasisFocus
+      }) : hasCursorPresentation ? surface?.paintFocus(focus, pointerPosition, cursorPresentation) : surface?.paintFocus(focus, pointerPosition);
     } finally {
       paintingFocus = false;
     }
     interactionScene = paintedScene ?? scene;
-    paintTooltip(point, points);
-  };
-  const resolveClientPointer = (clientX, clientY) => {
-    const position = surface?.clientToScene?.(scene, clientX, clientY);
-    if (!position) return null;
-    return {
-      position,
-      points: resolvePointerFocus(position.x, position.y, maxDistance())
-    };
-  };
-  const pointsAtPointer = (clientX, clientY) => {
-    const resolved = resolveClientPointer(clientX, clientY);
-    pointerPosition = resolved?.position ?? null;
-    return resolved?.points ?? [];
+    if (updateTooltip) paintTooltip(point, points);
   };
   const interaction = {
     clientToScene(clientX, clientY) {
@@ -335,14 +435,10 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       return surface?.clientToScene?.(scene, clientX, clientY) ?? null;
     },
     resolvePointer(clientX, clientY) {
-      if (destroyed) return null;
-      const resolved = resolveClientPointer(clientX, clientY);
-      const point = resolved?.points[0];
-      return resolved && point ? {
-        position: resolved.position,
-        point,
-        points: resolved.points
-      } : null;
+      const position = interaction.clientToScene(clientX, clientY);
+      const points = resolvePointerFocus(position);
+      const point = points[0];
+      return position && point ? { position, point, points } : null;
     },
     setControlledFocus(target, controlledOptions = {}) {
       if (destroyed) return;
@@ -384,16 +480,20 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       updateFocus(focusPoints);
     }
   };
-  const scenePositionAtPointer = (clientX, clientY) => {
-    const position = surface?.clientToScene?.(scene, clientX, clientY);
-    pointerPosition = position ?? null;
-    return position;
+  const trackPointer = (event) => {
+    focusOwner = "pointer";
+    pointerClientX = event.clientX;
+    pointerClientY = event.clientY;
   };
-  const updateFreeCursorAtPointer = (clientX, clientY) => {
+  const refreshPointerPosition = () => {
+    pointerPosition = interaction.clientToScene(pointerClientX, pointerClientY);
+    return pointerPosition;
+  };
+  const updateFreeCursorAtPointer = () => {
     const binding = cursorBinding();
     if (binding?.mode !== "free") return false;
     if (cursorIsPinned()) return true;
-    const position = scenePositionAtPointer(clientX, clientY);
+    const position = refreshPointerPosition();
     if (!position || !plotContains(scene, position)) {
       pointerPosition = null;
       cursorSession?.clearOwnedTransient();
@@ -410,32 +510,33 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
     if (controlContains(event.target)) {
       if (!interactionIsPinned()) {
         pointerPosition = null;
+        focusOwner = null;
         updateFocus([]);
       }
       return;
     }
     if (options.definition.pointer === false || interactionIsPinned()) return;
-    focusOwner = "pointer";
+    trackPointer(event);
     focusSource = "pointer";
-    if (updateFreeCursorAtPointer(event.clientX, event.clientY)) return;
+    if (updateFreeCursorAtPointer()) return;
     updateFocus(
-      pointsAtPointer(event.clientX, event.clientY),
+      resolvePointerFocus(refreshPointerPosition()),
       tooltipTracksPointer()
     );
   };
   const handlePointerDown = (event) => {
     if (options.definition.pointer === false || interactionIsPinned()) return;
-    focusOwner = "pointer";
+    trackPointer(event);
     focusSource = "pointer";
-    updateFreeCursorAtPointer(event.clientX, event.clientY);
+    updateFreeCursorAtPointer();
   };
   const clearPointerFocus = ({ relatedTarget }) => {
     if (options.definition.pointer !== false && focusOwner === "pointer" && !interactionIsPinned() && !(view && relatedTarget instanceof view.Node && container.contains(relatedTarget))) {
       pointerPosition = null;
+      focusOwner = null;
       const binding = cursorBinding();
       if (binding) cursorSession?.clearOwnedTransient();
       else updateFocus([]);
-      focusOwner = null;
     }
   };
   const clearKeyboardFocus = ({ relatedTarget }) => {
@@ -446,6 +547,18 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       else updateFocus([]);
       focusOwner = null;
     }
+  };
+  const dismissPinnedInteractionOutside = (event) => {
+    if (options.definition.pointer === false || pinnedKey === null || cursorIsPinned()) {
+      return;
+    }
+    const path = event.composedPath();
+    if (path.includes(container) || path.some(
+      (target) => view && target instanceof view.Node && tooltipInstance?.contains(target)
+    )) {
+      return;
+    }
+    dismissTooltip();
   };
   const handleClick = (event) => {
     if (controlContains(event.target)) return;
@@ -458,12 +571,12 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
     if (activeTooltip && originatedInTooltip) {
       return;
     }
-    focusOwner = "pointer";
+    trackPointer(event);
     const binding = cursorBinding();
     if (binding?.mode === "free") {
       const state = cursorSession?.getState();
       if (!state) {
-        updateFreeCursorAtPointer(event.clientX, event.clientY);
+        updateFreeCursorAtPointer();
       }
       const current = cursorSession?.getState();
       if (binding.pin && current) {
@@ -476,7 +589,7 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       options.onSelect?.(null);
       return;
     }
-    const points = pointsAtPointer(event.clientX, event.clientY);
+    const points = resolvePointerFocus(refreshPointerPosition());
     focusSource = "pointer";
     const point = points[0] ?? null;
     let pinChanged = false;
@@ -571,7 +684,25 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       updateFocus(point ? focusPointsForPoint(point) : []);
     }
   };
-  container.addEventListener("pointermove", handlePointerMove);
+  const pointerListener = { handleEvent: handlePointerMove };
+  const changePointerListener = (add, event) => {
+    if (event === "pointerrawupdate")
+      container[add ? "addEventListener" : "removeEventListener"](
+        event,
+        pointerListener
+      );
+    else if (add) container.addEventListener("pointermove", handlePointerMove);
+    else container.removeEventListener("pointermove", handlePointerMove);
+  };
+  let pointerEvent;
+  const configurePointerEvent = () => {
+    const next = options.definition.pointerEvent === "pointerrawupdate" && view && "onpointerrawupdate" in view ? "pointerrawupdate" : "pointermove";
+    if (next === pointerEvent) return;
+    if (pointerEvent) changePointerListener(false, pointerEvent);
+    pointerEvent = next;
+    changePointerListener(true, pointerEvent);
+  };
+  configurePointerEvent();
   container.addEventListener("pointerdown", handlePointerDown);
   container.addEventListener("pointercancel", clearPointerFocus);
   container.addEventListener("mouseleave", clearPointerFocus);
@@ -583,6 +714,11 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
   configureCursorController();
   render();
   configureObserver();
+  container.ownerDocument.addEventListener(
+    "pointerdown",
+    dismissPinnedInteractionOutside,
+    true
+  );
   return {
     interaction,
     update(nextOptions) {
@@ -593,9 +729,10 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       const sizeChanged = options.height !== nextOptions.height || options.aspectRatio !== nextOptions.aspectRatio || options.width !== nextOptions.width || options.initialWidth !== nextOptions.initialWidth;
       const layoutChanged = options.idPrefix !== nextOptions.idPrefix || options.renderer !== nextOptions.renderer || options.measureText !== nextOptions.measureText || fontChanged;
       const needsRender = definitionChanged || sizeChanged || options.ariaLabel !== nextOptions.ariaLabel || options.ariaDescription !== nextOptions.ariaDescription || options.className !== nextOptions.className || options.tabIndex !== nextOptions.tabIndex || options.idPrefix !== nextOptions.idPrefix || options.renderer !== nextOptions.renderer || options.measureText !== nextOptions.measureText || fontChanged;
-      const observerChanged = options.width !== nextOptions.width;
+      const observerChanged = options.width !== nextOptions.width || options.height !== nextOptions.height || options.aspectRatio !== nextOptions.aspectRatio;
       const pointerDisabled = options.definition.pointer !== false && nextOptions.definition.pointer === false && focusOwner === "pointer";
       options = nextOptions;
+      configurePointerEvent();
       configureCursorController();
       syncTooltip();
       if (pointerDisabled) {
@@ -641,7 +778,7 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       unsubscribePresentation = void 0;
       surface?.destroy();
       runtime.destroy();
-      container.removeEventListener("pointermove", handlePointerMove);
+      if (pointerEvent) changePointerListener(false, pointerEvent);
       container.removeEventListener("pointerdown", handlePointerDown);
       container.removeEventListener("pointercancel", clearPointerFocus);
       container.removeEventListener("mouseleave", clearPointerFocus);
@@ -649,6 +786,11 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       container.removeEventListener("keydown", handleKeyDown);
       container.removeEventListener("focusin", handleFocus);
       container.removeEventListener("focusout", clearKeyboardFocus);
+      container.ownerDocument.removeEventListener(
+        "pointerdown",
+        dismissPinnedInteractionOutside,
+        true
+      );
       container.replaceChildren();
       if (ownsPosition && container.style.position === "relative") {
         container.style.position = previousPosition;
@@ -656,12 +798,13 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
     }
   };
   function createScene() {
-    const width = currentWidth() ?? options.initialWidth ?? 640;
+    const size = currentSize();
+    const width = size.width ?? (hasRendered ? scene.width : options.initialWidth ?? 640);
     return runtime.render(
       options.definition,
       {
         width,
-        height: options.height ?? (isPositiveFiniteNumber(options.aspectRatio) ? width / options.aspectRatio : 320)
+        height: options.height ?? (isPositiveFiniteNumber(options.aspectRatio) ? width / options.aspectRatio : size.height ?? (hasRendered ? scene.height : 320))
       },
       {
         measureText: options.measureText ?? domText.measureText,
@@ -684,7 +827,11 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       if (!current) {
         current = {
           extension,
-          instance: extension.create({ container, surface })
+          instance: extension.create({
+            container,
+            surface,
+            setStateFocus
+          })
         };
         controlInstances.set(identity, current);
       }
@@ -695,6 +842,18 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       current.instance.destroy();
       controlInstances.delete(identity);
     }
+  }
+  function setStateFocus(focus) {
+    if (destroyed) return;
+    if (focus !== null && !surface?.supportsStateFocus) {
+      throw new TypeError("Renderer does not support independent state focus");
+    }
+    emphasisFocus = focus ?? void 0;
+    paintFocus(
+      focusedPoint,
+      focusedPoint ? focusPointsForPoint(focusedPoint) : [],
+      false
+    );
   }
   function destroyHostControls() {
     for (const current of controlInstances.values()) {
@@ -708,7 +867,10 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
     }
     return false;
   }
-  function resolvePointerFocus(x, y, maxDistance2) {
+  function resolvePointerFocus(position) {
+    if (!position) return [];
+    const { x, y } = position;
+    const maxDistance = options.definition.maxFocusDistance ?? 48;
     const points = interactionPoints();
     const focus = resolveRendererFocusStrategy(options.definition.focus);
     const focused = resolveChartPointerFocus(
@@ -716,12 +878,12 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       focus,
       x,
       y,
-      maxDistance2,
+      maxDistance,
       points
     );
     if (focused) return focused;
     const presentationPoints = surface?.getPresentationPoints?.();
-    const candidate = presentationPoints !== void 0 ? nearestPoint(points, x, y, maxDistance2) : spatialIndex && interactionScene === scene ? spatialIndex.findNearest(x, y, maxDistance2) : findNearestPoint(interactionScene, x, y, maxDistance2, points);
+    const candidate = presentationPoints !== void 0 ? nearestPoint(points, x, y, maxDistance) : spatialIndex && interactionScene === scene ? spatialIndex.findNearest(x, y, maxDistance) : findNearestPoint(interactionScene, x, y, maxDistance, points);
     const point = candidate ? restoreChartFocusPoint(points, candidate) : null;
     return point ? [point] : [];
   }
@@ -745,24 +907,14 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       applyCursorState(false);
       return;
     }
-    const visiblePoints = viewportInteractionPoints(scene, points);
     if (pointerPosition && pinnedKey === null) {
-      updateFocus(
-        resolvePointerFocus(
-          pointerPosition.x,
-          pointerPosition.y,
-          maxDistance()
-        ),
-        true
-      );
+      updateFocus(resolvePointerFocus(pointerPosition), true);
       return;
     }
     if (!focusedPoint) return;
+    const visiblePoints = viewportInteractionPoints(scene, points);
     const point = restoreChartFocusPoint(visiblePoints, focusedPoint);
     updateFocus(point ? focusPointsForPoint(point, visiblePoints) : [], true);
-  }
-  function maxDistance() {
-    return options.definition.maxFocusDistance ?? 48;
   }
   function paintTooltip(point, points) {
     const input = resolveTooltipInput(options.definition.tooltip);
@@ -773,8 +925,13 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
     if (tooltipExtension !== input.extension || !tooltipInstance) {
       destroyTooltip();
       tooltipExtension = input.extension;
+      const tooltipMotionCapability = surface.renderer.capabilities?.tooltipMotion;
       tooltipInstance = input.extension.create({
         container,
+        motion: tooltipMotionCapability?.protocol === 1 ? tooltipMotionCapability.createController({
+          container,
+          transition: resolveTooltipMotion
+        }) : void 0,
         dismiss: dismissTooltip,
         bodyChange: () => options.onTooltipBodyChange
       });
@@ -795,6 +952,11 @@ function mountChartRenderer(container, initialOptions, runtime = createChartRunt
       },
       pinned: interactionIsPinned()
     });
+  }
+  function resolveTooltipMotion() {
+    const definition = options.definition.motion;
+    if (definition === false) return false;
+    return typeof definition === "function" ? void 0 : definition?.transition;
   }
   function syncTooltip() {
     const input = resolveTooltipInput(options.definition.tooltip);
@@ -858,6 +1020,26 @@ function resolveTooltipInput(input) {
 function isPositiveFiniteNumber(value) {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
+function sameFocusObservation(first, second) {
+  return sameChartPointIdentity(first, second) && Object.is(first?.datum, second?.datum);
+}
+function cssPixelLength(value) {
+  return cssPixelValue(value) ?? 0;
+}
+function contentBoxDimension(computedSize, boxSizing, boundingSize, padding, border) {
+  const resolvedSize = isPositiveFiniteNumber(boundingSize) ? cssPixelValue(computedSize) : void 0;
+  const size = resolvedSize === void 0 ? (boundingSize ?? 0) - padding - border : resolvedSize - (boxSizing === "border-box" ? padding + border : 0);
+  return isPositiveFiniteNumber(size) ? size : void 0;
+}
+function cssPixelValue(value) {
+  const match = /^(-?(?:\d+(?:\.\d*)?|\.\d+))px$/i.exec(value?.trim() ?? "");
+  if (!match) return void 0;
+  const length = Number(match[1]);
+  return Number.isFinite(length) ? length : void 0;
+}
+function positiveFiniteNumber(value) {
+  return isPositiveFiniteNumber(value) ? value : void 0;
+}
 function resolveRendererFocusStrategy(focus) {
   if (focus === false) return focusDisabled;
   return resolveChartFocusStrategy(focus);
@@ -879,5 +1061,6 @@ function resolveAnimation(animation, container, reason) {
   return resolved;
 }
 export {
-  mountChartRenderer
+  mountChartRenderer,
+  resolveChartRenderer
 };

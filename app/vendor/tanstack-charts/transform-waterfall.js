@@ -1,4 +1,5 @@
 import {
+  isFiniteNumber,
   materializeGroups,
   orderedIndexes,
   toArray,
@@ -70,9 +71,6 @@ function assertTotalGroupNames(by) {
       );
     }
   }
-}
-function isFiniteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value);
 }
 export {
   waterfall

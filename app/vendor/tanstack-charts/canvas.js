@@ -1,9 +1,11 @@
+import { escapeAttribute } from "./markup-internal.js";
 import { mountChartRenderer } from "./renderer.js";
 import { createChartRuntime } from "./runtime.js";
 import { resolveFocusScene } from "./focus-layer.js";
 import { resolveFocusPresentation } from "./focus-presentation.js";
 import { resolveMarkStateScene } from "./mark-state.js";
 import { resolveMarkStateTransition } from "./mark-state-transition.js";
+import { resolveRectCornerRadii } from "./renderer-rect.js";
 const defaultPaint = {
   fill: "black",
   fillOpacity: 1,
@@ -19,8 +21,18 @@ function createCanvasChartRenderer(rendererOptions = {}) {
   return createUniversalCanvasChartRenderer(rendererOptions);
 }
 function createUniversalCanvasChartRenderer(rendererOptions = {}) {
+  const compositions = /* @__PURE__ */ new WeakMap();
   const renderer = {
+    kind: "chart-layer-renderer",
     id: "canvas",
+    compose(defaultRenderer) {
+      let composition = compositions.get(defaultRenderer);
+      if (!composition) {
+        composition = createLayeredChartRenderer(defaultRenderer);
+        compositions.set(defaultRenderer, composition);
+      }
+      return composition;
+    },
     prerender(scene, options) {
       return renderCanvasShell(scene, options);
     },
@@ -145,9 +157,15 @@ function createUniversalCanvasChartRenderer(rendererOptions = {}) {
             y: (clientY - bounds.top) / bounds.height * currentScene.height
           };
         },
-        paintFocus(focus, pointer, cursor) {
+        supportsStateFocus: true,
+        paintFocus(focus, pointer, cursor, options) {
           if (!scene || destroyed) return;
-          const state = resolveMarkStateScene(scene, focus, pointer);
+          const state = resolveMarkStateScene(
+            scene,
+            focus,
+            pointer,
+            options?.stateFocus
+          );
           const resolved = resolveFocusScene(state.scene, focus);
           const previousTransition = stateTransition;
           if (state.scene !== scene || markStatePainted || previousTransition) {
@@ -185,8 +203,8 @@ function createUniversalCanvasChartRenderer(rendererOptions = {}) {
               };
             }
           }
-          markStatePainted = Boolean(focus && state.scene !== scene);
-          stateTransition = focus ? state.transition ?? previousTransition : void 0;
+          markStatePainted = state.scene !== scene;
+          stateTransition = state.scene !== scene ? state.transition ?? previousTransition : void 0;
           const presentation = resolveFocusPresentation(
             resolved.scene,
             focus,
@@ -227,7 +245,298 @@ function createUniversalCanvasChartRenderer(rendererOptions = {}) {
   };
   return renderer;
 }
-const canvasChartRenderer = createUniversalCanvasChartRenderer();
+function createLayeredChartRenderer(defaultRenderer) {
+  const renderer = {
+    id: `layers:${defaultRenderer.id}`,
+    capabilities: defaultRenderer.capabilities,
+    prerender(scene, options) {
+      const layers = chartRenderLayers(scene, defaultRenderer);
+      const className = options.className ? `ts-chart ts-chart-layers ${options.className}` : "ts-chart ts-chart-layers";
+      const description = options.ariaDescription ? ` aria-description="${escapeAttribute(options.ariaDescription)}"` : "";
+      return `<div class="${escapeAttribute(className)}" role="img" aria-roledescription="chart" aria-label="${escapeAttribute(options.ariaLabel)}"${description} tabindex="${integer(options.tabIndex ?? 0)}" data-ts-chart-width="${integer(scene.width)}" data-ts-chart-height="${integer(scene.height)}" style="display:block;position:relative;width:100%;height:100%;overflow:visible">${layers.map(
+        (layer, index) => `<div class="ts-chart-layer" data-ts-chart-layer="${index}" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">${layer.renderer.prerender(layerScene(scene, layer, index), layerOptions(options, index))}</div>`
+      ).join("")}</div>`;
+    },
+    mount(container, requestRender) {
+      const root = findOrCreateLayerRoot(container);
+      const presentationListeners = /* @__PURE__ */ new Set();
+      let mounted = [];
+      let renderedLayers = [];
+      let unsubscribePresentation;
+      let scene;
+      let destroyed = false;
+      const defaultSurface = () => {
+        for (let index = mounted.length - 1; index >= 0; index -= 1) {
+          const layer = mounted[index];
+          if (layer?.renderer === defaultRenderer) return layer.surface;
+        }
+        return void 0;
+      };
+      const subscribeToPresentation = () => {
+        unsubscribePresentation?.();
+        unsubscribePresentation = defaultSurface()?.subscribePresentationPoints?.((points) => {
+          for (const listener of presentationListeners) listener(points);
+        });
+      };
+      const surface = {
+        renderer,
+        element: root,
+        get layers() {
+          return mounted.map((layer) => layer.surface);
+        },
+        get defaultElement() {
+          return defaultSurface()?.defaultElement ?? defaultSurface()?.element;
+        },
+        render(nextScene, options) {
+          if (destroyed) return;
+          configureLayerRoot(root, nextScene, options);
+          const nextLayers = chartRenderLayers(nextScene, defaultRenderer);
+          const reusedLayers = sameLayerRenderers(mounted, nextLayers);
+          if (!reusedLayers) {
+            const adoptPrerenderedLayers = mounted.length === 0;
+            unsubscribePresentation?.();
+            unsubscribePresentation = void 0;
+            for (const layer of mounted) layer.surface.destroy();
+            mounted = mountLayers(
+              root,
+              nextLayers,
+              requestRender,
+              adoptPrerenderedLayers
+            );
+            subscribeToPresentation();
+          }
+          for (let index = 0; index < mounted.length; index += 1) {
+            const layer = nextLayers[index];
+            mounted[index].surface.render(
+              layerScene(nextScene, layer, index),
+              layerOptions(options, index, reusedLayers)
+            );
+          }
+          renderedLayers = nextLayers;
+          scene = nextScene;
+        },
+        clientToScene(currentScene, clientX, clientY) {
+          const bounds = root.getBoundingClientRect();
+          if (!bounds.width || !bounds.height) return null;
+          return {
+            x: (clientX - bounds.left) / bounds.width * currentScene.width,
+            y: (clientY - bounds.top) / bounds.height * currentScene.height
+          };
+        },
+        getPresentationPoints() {
+          return defaultSurface()?.getPresentationPoints?.();
+        },
+        subscribePresentationPoints(listener) {
+          presentationListeners.add(listener);
+          return () => presentationListeners.delete(listener);
+        },
+        get supportsStateFocus() {
+          return mounted.every((layer) => layer.surface.supportsStateFocus) ? true : void 0;
+        },
+        paintFocus(focus, pointer, cursor, options) {
+          if (!scene || destroyed) return;
+          const presentedNodes = [];
+          let hasPresentedScene = false;
+          for (let index = 0; index < mounted.length; index += 1) {
+            const result = mounted[index].surface.paintFocus(
+              focus,
+              pointer,
+              cursor,
+              options
+            );
+            hasPresentedScene ||= result !== void 0;
+            presentedNodes.push(
+              ...result?.nodes ?? renderedLayers[index]?.nodes ?? []
+            );
+          }
+          return hasPresentedScene ? { ...scene, nodes: presentedNodes } : void 0;
+        },
+        destroy() {
+          if (destroyed) return;
+          destroyed = true;
+          unsubscribePresentation?.();
+          unsubscribePresentation = void 0;
+          presentationListeners.clear();
+          for (const layer of mounted) layer.surface.destroy();
+          mounted = [];
+        }
+      };
+      return surface;
+    }
+  };
+  return renderer;
+}
+function chartRenderLayers(scene, defaultRenderer) {
+  const layers = [...splitRenderLayers(scene.nodes, defaultRenderer).layers];
+  const defaultGuides = [];
+  const customUnder = [];
+  const customOver = [];
+  for (const guide of scene.focusGuides ?? []) {
+    if (guide.renderer === void 0 || guide.renderer === defaultRenderer) {
+      defaultGuides.push(guide);
+    } else {
+      ;
+      (guide.placement === "under" ? customUnder : customOver).push(guide);
+    }
+  }
+  if (customUnder.length > 0 || layers[0]?.renderer !== defaultRenderer) {
+    layers.unshift({ renderer: defaultRenderer, nodes: [] });
+  }
+  if (customUnder.length > 0) {
+    layers.splice(1, 0, ...focusGuideLayers(customUnder));
+  }
+  if (customOver.length > 0) {
+    layers.push(...focusGuideLayers(customOver));
+  }
+  if (layers.at(-1)?.renderer !== defaultRenderer) {
+    layers.push({ renderer: defaultRenderer, nodes: [] });
+  }
+  const top = layers.at(-1);
+  if (defaultGuides.length > 0) top.focusGuides = defaultGuides;
+  return layers;
+}
+function focusGuideLayers(guides) {
+  const layers = [];
+  for (const guide of guides) {
+    const renderer = requiredLayerRenderer(guide.renderer);
+    const previous = layers.at(-1);
+    if (previous?.renderer === renderer) {
+      previous.focusGuides = [...previous.focusGuides ?? [], guide];
+    } else {
+      layers.push({ renderer, nodes: [], focusGuides: [guide] });
+    }
+  }
+  return layers;
+}
+function splitRenderLayers(nodes, defaultRenderer) {
+  const layers = [];
+  let hasCustomRenderer = false;
+  const append = (renderer, node) => {
+    const previous = layers.at(-1);
+    if (previous?.renderer === renderer) {
+      previous.nodes.push(node);
+    } else {
+      layers.push({ renderer, nodes: [node] });
+    }
+  };
+  for (const node of nodes) {
+    if (node.renderer) {
+      const renderer = requiredLayerRenderer(node.renderer);
+      hasCustomRenderer ||= renderer !== defaultRenderer;
+      append(renderer, { ...node, renderer: void 0 });
+      continue;
+    }
+    if (node.kind !== "group") {
+      append(defaultRenderer, node);
+      continue;
+    }
+    const children = splitRenderLayers(node.children, defaultRenderer);
+    if (!children.hasCustomRenderer) {
+      append(defaultRenderer, node);
+      continue;
+    }
+    hasCustomRenderer = true;
+    for (const layer of children.layers) {
+      append(layer.renderer, { ...node, children: layer.nodes });
+    }
+  }
+  return { layers, hasCustomRenderer };
+}
+function requiredLayerRenderer(renderer) {
+  const candidate = renderer;
+  if (typeof candidate.prerender !== "function" || typeof candidate.mount !== "function") {
+    throw new TypeError(
+      `Mark renderer "${renderer.id}" does not implement the DOM chart renderer contract`
+    );
+  }
+  return renderer;
+}
+function layerScene(scene, layer, index) {
+  return {
+    ...scene,
+    nodes: layer.nodes,
+    focusGuides: layer.focusGuides,
+    theme: index === 0 ? scene.theme : { ...scene.theme, background: "transparent" }
+  };
+}
+function layerOptions(options, index, animate = true) {
+  return {
+    ...options,
+    className: void 0,
+    tabIndex: -1,
+    idPrefix: `${options.idPrefix ?? "ts-chart"}-layer-${index}`,
+    animation: animate ? options.animation : void 0
+  };
+}
+function findOrCreateLayerRoot(container) {
+  const existing = container.querySelector(
+    ":scope > .ts-chart-layers"
+  );
+  if (existing) return existing;
+  const root = container.ownerDocument.createElement("div");
+  container.replaceChildren(root);
+  return root;
+}
+function configureLayerRoot(root, scene, options) {
+  const className = options.className ? `ts-chart ts-chart-layers ${options.className}` : "ts-chart ts-chart-layers";
+  if (root.className !== className) root.className = className;
+  setAttributeIfChanged(root, "role", "img");
+  setAttributeIfChanged(root, "aria-roledescription", "chart");
+  setAttributeIfChanged(root, "aria-label", options.ariaLabel);
+  if (options.ariaDescription) {
+    setAttributeIfChanged(root, "aria-description", options.ariaDescription);
+  } else if (root.hasAttribute("aria-description")) {
+    root.removeAttribute("aria-description");
+  }
+  const tabIndex = options.tabIndex ?? 0;
+  if (root.tabIndex !== tabIndex) root.tabIndex = tabIndex;
+  const width = String(scene.width);
+  const height = String(scene.height);
+  if (root.dataset.tsChartWidth !== width) root.dataset.tsChartWidth = width;
+  if (root.dataset.tsChartHeight !== height) root.dataset.tsChartHeight = height;
+  if (root.style.display !== "block") root.style.display = "block";
+  if (root.style.position !== "relative") root.style.position = "relative";
+  if (root.style.width !== "100%") root.style.width = "100%";
+  if (root.style.height !== "100%") root.style.height = "100%";
+  if (root.style.overflow !== "visible") root.style.overflow = "visible";
+}
+function setAttributeIfChanged(element, name, value) {
+  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+}
+function sameLayerRenderers(mounted, layers) {
+  return mounted.length === layers.length && mounted.every((layer, index) => layer.renderer === layers[index]?.renderer);
+}
+function mountLayers(root, layers, requestRender, adoptExisting) {
+  const existing = [
+    ...root.querySelectorAll(":scope > .ts-chart-layer")
+  ];
+  const canAdopt = adoptExisting && existing.length === layers.length;
+  if (!canAdopt) root.replaceChildren();
+  return layers.map((layer, index) => {
+    const container = canAdopt ? existing[index] : createLayerContainer(root, index);
+    return {
+      renderer: layer.renderer,
+      container,
+      surface: layer.renderer.mount(container, requestRender)
+    };
+  });
+}
+function createLayerContainer(root, index) {
+  const container = root.ownerDocument.createElement("div");
+  container.className = "ts-chart-layer";
+  container.dataset.tsChartLayer = String(index);
+  container.setAttribute("aria-hidden", "true");
+  Object.assign(container.style, {
+    position: "absolute",
+    inset: "0",
+    width: "100%",
+    height: "100%",
+    pointerEvents: "none"
+  });
+  root.append(container);
+  return container;
+}
+const canvasChartRenderer = /* @__PURE__ */ createUniversalCanvasChartRenderer();
 function mountCanvasChart(container, initialOptions, runtime = createChartRuntime()) {
   const withRenderer = (options) => {
     return { ...options, renderer: canvasChartRenderer };
@@ -554,14 +863,25 @@ function paintNode(painter, node, parent) {
         paintCurrentPath(painter, state, boundsForNode(node));
         return;
       case "rect":
-        beginRoundedRect(
-          context,
-          node.x,
-          node.y,
-          node.width,
-          node.height,
-          node.radius ?? 0
-        );
+        if (node.cornerRadii === void 0) {
+          beginRoundedRect(
+            context,
+            node.x,
+            node.y,
+            node.width,
+            node.height,
+            node.radius ?? 0
+          );
+        } else {
+          beginCornerRadiiRect(
+            context,
+            node.x,
+            node.y,
+            node.width,
+            node.height,
+            node.cornerRadii
+          );
+        }
         paintCurrentPath(painter, state, boundsForNode(node));
         return;
       case "label":
@@ -658,6 +978,34 @@ function beginRoundedRect(context, x, y, width, height, radius) {
   context.arcTo(x, y, x + resolved, y, resolved);
   context.closePath();
 }
+function beginCornerRadiiRect(context, x, y, width, height, cornerRadii) {
+  const left = Math.min(x, x + width);
+  const top = Math.min(y, y + height);
+  const resolvedWidth = Math.abs(width);
+  const resolvedHeight = Math.abs(height);
+  const right = left + resolvedWidth;
+  const bottom = top + resolvedHeight;
+  const [topLeft, topRight, bottomRight, bottomLeft] = resolveRectCornerRadii(
+    cornerRadii,
+    resolvedWidth,
+    resolvedHeight
+  );
+  context.beginPath();
+  if (topLeft + topRight + bottomRight + bottomLeft === 0) {
+    context.rect(left, top, resolvedWidth, resolvedHeight);
+    return;
+  }
+  context.moveTo(left + topLeft, top);
+  context.lineTo(right - topRight, top);
+  context.arcTo(right, top, right, top + topRight, topRight);
+  context.lineTo(right, bottom - bottomRight);
+  context.arcTo(right, bottom, right - bottomRight, bottom, bottomRight);
+  context.lineTo(left + bottomLeft, bottom);
+  context.arcTo(left, bottom, left, bottom - bottomLeft, bottomLeft);
+  context.lineTo(left, top + topLeft);
+  context.arcTo(left, top, left + topLeft, top, topLeft);
+  context.closePath();
+}
 function paintPath(painter, path, state, bounds) {
   fillPath(painter, state, bounds, path);
   strokePath(painter, state, bounds, path);
@@ -667,28 +1015,37 @@ function paintCurrentPath(painter, state, bounds, fillRule) {
   strokeCurrentPath(painter, state, bounds);
 }
 function fillPath(painter, state, bounds, path) {
+  const radial = resolveRadialFill(painter, state.fill, bounds);
+  if (radial) {
+    fillObjectBoundingBoxRadial(painter, state, radial, { path });
+    return;
+  }
   const fill = resolvePaint(painter, state.fill, bounds);
   if (!fill) return;
   painter.context.globalAlpha = state.opacity * state.fillOpacity;
   painter.context.fillStyle = fill;
-  painter.context.fill(path);
+  fillTarget(painter.context, { path });
 }
 function strokePath(painter, state, bounds, path) {
-  const stroke = resolvePaint(painter, state.stroke, bounds);
+  const stroke = resolveStrokePaint(painter, state, bounds);
   if (!stroke) return;
   configureStroke(painter.context, state, stroke);
   painter.context.stroke(path);
 }
 function fillCurrentPath(painter, state, bounds, fillRule) {
+  const radial = resolveRadialFill(painter, state.fill, bounds);
+  if (radial) {
+    fillObjectBoundingBoxRadial(painter, state, radial, { fillRule });
+    return;
+  }
   const fill = resolvePaint(painter, state.fill, bounds);
   if (!fill) return;
   painter.context.globalAlpha = state.opacity * state.fillOpacity;
   painter.context.fillStyle = fill;
-  if (fillRule === void 0) painter.context.fill();
-  else painter.context.fill(fillRule);
+  fillTarget(painter.context, { fillRule });
 }
 function strokeCurrentPath(painter, state, bounds) {
-  const stroke = resolvePaint(painter, state.stroke, bounds);
+  const stroke = resolveStrokePaint(painter, state, bounds);
   if (!stroke) return;
   configureStroke(painter.context, state, stroke);
   painter.context.stroke();
@@ -700,6 +1057,11 @@ function configureStroke(context, state, stroke) {
   context.lineCap = state.lineCap;
   context.lineJoin = state.lineJoin;
   context.setLineDash(parseDasharray(state.strokeDasharray));
+}
+function resolveStrokePaint(painter, state, bounds) {
+  if (!Number.isFinite(state.strokeWidth) || state.strokeWidth <= 0) return null;
+  rejectRadialStroke(painter, state.stroke);
+  return resolvePaint(painter, state.stroke, bounds);
 }
 function paintLabel(painter, node, state) {
   const { context } = painter;
@@ -720,7 +1082,7 @@ function paintLabel(painter, node, state) {
     context.letterSpacing = painter.font.letterSpacing;
   }
   context.direction = painter.font.direction;
-  context.textAlign = node.anchor === "middle" ? "center" : node.anchor === "end" ? "right" : "left";
+  context.textAlign = node.anchor === "middle" ? "center" : node.anchor ?? "start";
   context.textBaseline = node.baseline === "middle" ? "middle" : node.baseline === "hanging" ? "hanging" : "alphabetic";
   const fill = resolvePaint(painter, state.fill, null);
   if (fill) {
@@ -728,7 +1090,7 @@ function paintLabel(painter, node, state) {
     context.fillStyle = fill;
     context.fillText(node.text, 0, 0);
   }
-  const stroke = resolvePaint(painter, state.stroke, null);
+  const stroke = resolveStrokePaint(painter, state, null);
   if (stroke) {
     configureStroke(context, state, stroke);
     context.strokeText(node.text, 0, 0);
@@ -764,26 +1126,157 @@ function resolvePaint(painter, value, bounds) {
     (candidate) => candidate.id === match[1]
   );
   if (!gradient) return null;
+  if (gradient.type === "radial") {
+    if (!bounds) {
+      throw new Error(
+        `Canvas gradient "${gradient.id}" requires geometry with measurable bounds.`
+      );
+    }
+    throw new Error(
+      `Canvas radial gradient "${gradient.id}" is supported for fills only.`
+    );
+  }
   if (!bounds) {
     throw new Error(
       `Canvas gradient "${gradient.id}" requires geometry with measurable bounds.`
     );
   }
+  const x = clampUnit(gradient.x1 ?? 0);
+  const y = clampUnit(gradient.y1 ?? 1);
+  const dx = clampUnit(gradient.x2 ?? 0) - x;
+  const dy = clampUnit(gradient.y2 ?? 0) - y;
+  const x0 = bounds.x + x * bounds.width;
+  const y0 = bounds.y + y * bounds.height;
+  let deltaX = dx * bounds.width;
+  let deltaY = dy * bounds.height;
+  if (bounds.width && bounds.height && dx && dy && bounds.width !== bounds.height) {
+    const scale = Math.min(bounds.width, bounds.height);
+    const nx = dx * (scale / bounds.width);
+    const ny = dy * (scale / bounds.height);
+    const normal = Math.hypot(nx, ny);
+    const distance = Math.hypot(dx, dy);
+    const length = distance / normal * distance;
+    deltaX = nx / normal * length * scale;
+    deltaY = ny / normal * length * scale;
+  }
   const canvasGradient = painter.context.createLinearGradient(
-    bounds.x + (gradient.x1 ?? 0) * bounds.width,
-    bounds.y + (gradient.y1 ?? 1) * bounds.height,
-    bounds.x + (gradient.x2 ?? 0) * bounds.width,
-    bounds.y + (gradient.y2 ?? 0) * bounds.height
+    x0,
+    y0,
+    x0 + deltaX,
+    y0 + deltaY
   );
-  for (const stop of gradient.stops) {
-    const color = painter.resolver.resolve(stop.color);
-    if (!color) continue;
-    canvasGradient.addColorStop(
-      Math.max(0, Math.min(1, stop.offset)),
-      stop.opacity === void 0 ? color : painter.resolver.withOpacity(color, stop.opacity)
-    );
+  for (const stop of resolveGradientStops(painter, gradient.stops)) {
+    canvasGradient.addColorStop(stop.offset, stop.color);
   }
   return canvasGradient;
+}
+function resolveRadialFill(painter, value, bounds) {
+  const gradient = referencedGradient(painter, value);
+  if (!gradient || gradient.type !== "radial") return null;
+  if (!bounds) {
+    throw new Error(
+      `Canvas gradient "${gradient.id}" requires geometry with measurable bounds.`
+    );
+  }
+  return { gradient, bounds };
+}
+function rejectRadialStroke(painter, value) {
+  const gradient = referencedGradient(painter, value);
+  if (gradient?.type !== "radial") return;
+  throw new Error(
+    `Canvas radial gradient "${gradient.id}" is supported for fills only.`
+  );
+}
+function referencedGradient(painter, value) {
+  if (!value) return null;
+  const match = /^url\(#([^)]+)\)$/.exec(value);
+  if (!match) return null;
+  return painter.scene.gradients.find((candidate) => candidate.id === match[1]) ?? null;
+}
+function fillObjectBoundingBoxRadial(painter, state, paint, target) {
+  const bounds = normalizePaintBounds(paint.bounds);
+  if (!bounds || bounds.width === 0 || bounds.height === 0) return;
+  const { gradient } = paint;
+  const cx = clampUnit(gradient.cx ?? 0.5);
+  const cy = clampUnit(gradient.cy ?? 0.5);
+  const radius = clampUnit(gradient.r ?? 0.5);
+  const fx = clampUnit(gradient.fx ?? cx);
+  const fy = clampUnit(gradient.fy ?? cy);
+  const stops = resolveGradientStops(painter, gradient.stops);
+  if (!stops.length) return;
+  if (stops.length === 1 || radius === 0 && fx === cx && fy === cy) {
+    painter.context.globalAlpha = state.opacity * state.fillOpacity;
+    painter.context.fillStyle = stops[stops.length - 1].color;
+    fillTarget(painter.context, target);
+    return;
+  }
+  if (radius === 0) return;
+  const { context } = painter;
+  context.save();
+  try {
+    clipTarget(context, target);
+    context.transform(bounds.width, 0, 0, bounds.height, bounds.x, bounds.y);
+    const canvasGradient = context.createRadialGradient(
+      fx,
+      fy,
+      0,
+      cx,
+      cy,
+      radius
+    );
+    for (const stop of stops) {
+      canvasGradient.addColorStop(stop.offset, stop.color);
+    }
+    context.globalAlpha = state.opacity * state.fillOpacity;
+    context.fillStyle = canvasGradient;
+    context.fillRect(0, 0, 1, 1);
+  } finally {
+    context.restore();
+  }
+}
+function resolveGradientStops(painter, stops) {
+  const resolved = [];
+  let minimumOffset = 0;
+  for (const stop of stops) {
+    const offset = Math.max(minimumOffset, clampUnit(stop.offset));
+    minimumOffset = offset;
+    const color = painter.resolver.resolve(stop.color);
+    if (!color) continue;
+    resolved.push({
+      offset,
+      color: stop.opacity === void 0 ? color : painter.resolver.withOpacity(color, stop.opacity)
+    });
+  }
+  return resolved;
+}
+function fillTarget(context, target) {
+  if (target.path) {
+    if (target.fillRule === void 0) context.fill(target.path);
+    else context.fill(target.path, target.fillRule);
+  } else if (target.fillRule === void 0) context.fill();
+  else context.fill(target.fillRule);
+}
+function clipTarget(context, target) {
+  if (target.path) {
+    if (target.fillRule === void 0) context.clip(target.path);
+    else context.clip(target.path, target.fillRule);
+  } else if (target.fillRule === void 0) context.clip();
+  else context.clip(target.fillRule);
+}
+function normalizePaintBounds(bounds) {
+  if (!Number.isFinite(bounds.x) || !Number.isFinite(bounds.y) || !Number.isFinite(bounds.width) || !Number.isFinite(bounds.height)) {
+    return null;
+  }
+  return {
+    x: bounds.width < 0 ? bounds.x + bounds.width : bounds.x,
+    y: bounds.height < 0 ? bounds.y + bounds.height : bounds.y,
+    width: Math.abs(bounds.width),
+    height: Math.abs(bounds.height)
+  };
+}
+function clampUnit(value) {
+  if (Number.isNaN(value)) return 0;
+  return Math.max(0, Math.min(1, value));
 }
 function boundsForNode(node) {
   switch (node.kind) {
@@ -921,11 +1414,9 @@ function requiredContext(canvas) {
 function integer(value) {
   return String(Math.max(0, Math.round(value)));
 }
-function escapeAttribute(value) {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-}
 export {
   canvasChartRenderer,
   createCanvasChartRenderer,
+  createLayeredChartRenderer,
   mountCanvasChart
 };

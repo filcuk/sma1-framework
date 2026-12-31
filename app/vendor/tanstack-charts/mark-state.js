@@ -3,23 +3,25 @@ import {
   sceneNodeOwnedPoints
 } from "./scene-point-ownership-internal.js";
 import { matchesFocusAnchor } from "./focus-layer.js";
-function resolveMarkStateScene(scene, focus, pointer = null) {
-  if (!focus || !sceneHasMarkStates(scene.nodes)) return { scene };
+function resolveMarkStateScene(scene, focus, pointer = null, stateFocus = focus) {
+  if (!focus && !stateFocus || !sceneHasMarkStates(scene.nodes))
+    return { scene };
   let transition;
   const transitions = {};
   const visit = (nodes2, inheritedPoints, definitions, data, inheritedLookup) => nodes2.map((node) => {
     const state = node.kind === "group" ? node.states : void 0;
+    const ownsState = state?.target === "group";
     const points = state?.points ?? inheritedPoints;
     const nodeDefinitions = state?.definitions ?? definitions;
     const nodeData = state?.data ?? data;
     const lookup = state ? createScenePointLookup(state.points) : inheritedLookup;
-    const candidates = points ? lookup ? sceneNodeOwnedPoints(node, points, lookup) : points : emptyPoints;
-    const resolved = node.kind !== "group" && nodeDefinitions && nodeData && candidates.length ? resolveNodeState(
+    const candidates = points && lookup ? sceneNodeOwnedPoints(node, points, lookup) : emptyPoints;
+    const resolved = (node.kind !== "group" || ownsState) && nodeDefinitions && nodeData && stateFocus && candidates.length ? resolveNodeState(
       node,
       candidates,
       nodeData,
       nodeDefinitions,
-      focus,
+      stateFocus,
       pointer
     ) : { node };
     if (resolved.transition) {
@@ -31,13 +33,18 @@ function resolveMarkStateScene(scene, focus, pointer = null) {
         );
       }
     }
-    const next = resolved.node;
+    let next = resolved.node;
+    if (next.kind === "label" && next.focusOpacity) {
+      const opacity = next.focusOpacity({ focus, pointer });
+      if (opacity !== void 0)
+        next = { ...next, style: { ...next.style, opacity } };
+    }
     return next.kind === "group" ? {
       ...next,
       children: visit(
         next.children,
         candidates.length ? candidates : points,
-        nodeDefinitions,
+        ownsState ? void 0 : nodeDefinitions,
         nodeData,
         lookup
       )
@@ -52,7 +59,7 @@ function resolveMarkStateScene(scene, focus, pointer = null) {
 }
 function sceneHasMarkStates(nodes) {
   return nodes.some(
-    (node) => node.kind === "group" && (node.states !== void 0 || sceneHasMarkStates(node.children))
+    (node) => node.kind === "label" ? node.focusOpacity !== void 0 : node.kind === "group" && (node.states !== void 0 || sceneHasMarkStates(node.children))
   );
 }
 function resolveNodeState(node, candidates, data, definitions, focus, pointer) {
@@ -88,8 +95,8 @@ function matchingContext(candidates, data, definition, focus, pointer) {
       pointer,
       matches: (match) => matchesFocusAnchor(point, focus, match)
     };
-    const matches = typeof definition.when === "function" ? definition.when(context) : matchesSelector(definition.when, context);
-    if (matches) return context;
+    if (typeof definition.when === "function" ? definition.when(context) : matchesSelector(definition.when, context))
+      return context;
   }
   return void 0;
 }
@@ -113,22 +120,15 @@ function applyStateStyle(node, definition, context) {
   let output = { ...node, style };
   const dx = resolveValue(definition.dx, context) ?? 0;
   const dy = resolveValue(definition.dy, context) ?? 0;
-  const r = resolveValue(definition.r, context);
-  const radius = resolveValue(definition.radius, context);
-  const inset = resolveValue(definition.inset, context);
-  const fontSize = resolveValue(definition.fontSize, context);
-  const fontWeight = resolveValue(definition.fontWeight, context);
-  const rotate = resolveValue(definition.rotate, context);
   switch (output.kind) {
     case "dot":
-      output = {
-        ...output,
-        x: output.x + dx,
-        y: output.y + dy,
-        radius: r ?? output.radius
-      };
+      output.x += dx;
+      output.y += dy;
+      output.radius = resolveValue(definition.r, context) ?? output.radius;
       break;
     case "rect": {
+      const radius = resolveValue(definition.radius, context);
+      const inset = resolveValue(definition.inset, context);
       const currentInset = output.inset ?? 0;
       let nextInset = Math.max(0, inset ?? currentInset);
       if (Number.isFinite(output.maxThickness) && (output.insetAxis === "x" || output.insetAxis === "y")) {
@@ -144,26 +144,28 @@ function applyStateStyle(node, definition, context) {
       const amount = nextInset - currentInset;
       const insetX = output.insetAxis !== "y" ? amount : 0;
       const insetY = output.insetAxis !== "x" ? amount : 0;
+      const width = Math.max(0, output.width - insetX * 2);
+      const height = Math.max(0, output.height - insetY * 2);
+      const keepsSelectiveShape = output.cornerRadii !== void 0;
+      const cornerRadii = radius === void 0 ? output.cornerRadii : typeof radius === "number" ? keepsSelectiveShape ? [radius, radius, radius, radius] : void 0 : radius;
       output = {
         ...output,
         x: output.x + insetX + dx,
         y: output.y + insetY + dy,
-        width: Math.max(0, output.width - insetX * 2),
-        height: Math.max(0, output.height - insetY * 2),
-        radius: radius ?? output.radius,
+        width,
+        height,
+        radius: radius === void 0 ? output.radius : typeof radius === "number" && !keepsSelectiveShape ? radius : void 0,
+        cornerRadii,
         inset: nextInset
       };
       break;
     }
     case "label":
-      output = {
-        ...output,
-        x: output.x + dx,
-        y: output.y + dy,
-        fontSize: fontSize ?? output.fontSize,
-        fontWeight: fontWeight ?? output.fontWeight,
-        rotate: rotate ?? output.rotate
-      };
+      output.x += dx;
+      output.y += dy;
+      output.fontSize = resolveValue(definition.fontSize, context) ?? output.fontSize;
+      output.fontWeight = resolveValue(definition.fontWeight, context) ?? output.fontWeight;
+      output.rotate = resolveValue(definition.rotate, context) ?? output.rotate;
       break;
   }
   return output;
@@ -183,15 +185,14 @@ function resolveValue(value, context) {
 const emptyPoints = [];
 function mergeTransition(current, next) {
   if (!current || current.type !== next.type) return next;
-  if (current.type === "spring" && next.type === "spring") {
-    return { ...current, ...next };
+  if (current.type === "tween" && next.type === "tween") {
+    return {
+      ...current,
+      ...next,
+      duration: Math.max(current.duration ?? 250, next.duration ?? 250)
+    };
   }
-  if (current.type !== "tween" || next.type !== "tween") return next;
-  return {
-    ...current,
-    ...next,
-    duration: Math.max(current.duration ?? 250, next.duration ?? 250)
-  };
+  return { ...current, ...next };
 }
 export {
   resolveMarkStateScene,

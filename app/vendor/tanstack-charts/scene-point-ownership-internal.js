@@ -25,13 +25,18 @@ function sceneNodeOwnedPoints(node, scope, lookup, fallback = scope) {
     }
   }
   if (node.pointOwner) {
-    const owned = pointCandidates(node.pointOwner, scope);
+    const owned = pointCandidates(node.pointOwner, scope, lookup);
     if (owned.length) return owned;
+  }
+  if (node.pointOwners) {
+    return node.pointOwners.flatMap(
+      (point) => pointCandidates(point, scope, lookup)
+    );
   }
   if ("interaction" in node && node.interaction) {
     const candidates = node.interaction.point ? [node.interaction.point] : node.interaction.points;
     const owned = candidates.flatMap(
-      (candidate) => pointCandidates(candidate, scope)
+      (candidate) => pointCandidates(candidate, scope, lookup)
     );
     if (owned.length) return owned;
   }
@@ -56,11 +61,13 @@ function sceneKeyOwnedPoints(key, scope, lookup, fallback = scope) {
   if (mark.length) return mark;
   return fallback;
 }
-function pointCandidates(owner, scope) {
-  const identical = scope.filter((point) => point === owner);
+function pointCandidates(owner, scope, lookup) {
+  const candidates = (lookup.keys.get(owner.key) ?? []).filter(
+    (point) => point.key === owner.key && (scope === lookup.points || scope.includes(point))
+  );
+  const identical = candidates.filter((point) => point === owner);
   if (identical.length) return identical;
-  const keyed = scope.filter((point) => point.key === owner.key);
-  if (keyed.length) return keyed;
+  if (candidates.length) return candidates;
   const semantic = scope.filter(
     (point) => Object.is(point.datum, owner.datum) && (isReference(owner.datum) || point.datumIndex === owner.datumIndex)
   );

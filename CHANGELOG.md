@@ -15,6 +15,7 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Prism core updated to 1.30.0 (fixes DOM clobbering via `document.currentScript`, CVE-2024-53382); Python and line-numbers files are unchanged upstream. `code-block.js` now exports `PRISM_VERSION` and documents the vendor refresh steps.
 - Toast UI Editor updated to 3.2.3 (final upstream release; hardens WYSIWYG rendering against injected `rawHTML` elements). Upstream is now archived / unmaintained.
 - Three.js updated to 0.188.0. Upstream no longer publishes `*.min.js` builds (r186), so `three.module.min.js` / `three.core.min.js` now come from jsDelivr's minification with the core import specifier pointed at `three.core.min.js`; file names and import maps are unchanged. Refresh steps in `app/vendor/three/README.md`.
+- **Breaking (charts):** TanStack Charts updated from 0.9.0 to 1.7.2 (stable 1.x compatibility contract; same `d3-scale` 4.0.2 / `d3-shape` 3.2.0 pins and import map). Chart definitions must move root `x` / `y` options under `scales: { x, y }` (both entries required; `null` for an unused dimension) — otherwise `defineChart` throws "Chart scales must define reserved `x` and `y` entries". Demo and `USAGE.md` updated; forks that author charts must update their definitions when migrating.
 
 ### Security
 

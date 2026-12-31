@@ -1,4 +1,8 @@
-import { placeTooltip } from "./tooltip-position.js";
+import { measureTooltip } from "./tooltip-position.js";
+import {
+  deferredPortalPosition,
+  positionTooltip
+} from "./tooltip-position-batch.js";
 import {
   createChartTooltipContent,
   orderChartTooltipPoints,
@@ -12,10 +16,14 @@ const tooltip = {
 };
 function createTooltipExtension(extensionContext) {
   let options = {};
+  let showTimer;
+  let hideTimer;
+  let delayElapsed = false;
   let element;
   let bodyElement;
   let activeBodyChange;
   let bodyVisible = false;
+  let customBody = false;
   let bodyScene;
   let bodyPoints = [];
   let bodyPinned = false;
@@ -28,19 +36,51 @@ function createTooltipExtension(extensionContext) {
   let portalInstance;
   const { container } = extensionContext;
   const view = container.ownerDocument.defaultView;
+  const tooltipMotion = extensionContext.motion;
   function update(nextOptions) {
+    if (options.showDelay !== nextOptions.showDelay && showTimer !== void 0) {
+      clearTimeout(showTimer);
+      showTimer = void 0;
+    }
+    const restartHide = options.hideDelay !== nextOptions.hideDelay && hideTimer !== void 0;
+    if (restartHide) {
+      clearTimeout(hideTimer);
+      hideTimer = void 0;
+    }
     if (options !== nextOptions) bodyDirty = true;
     options = nextOptions;
     if (element) syncPortal();
+    if (restartHide) hide(false, true);
   }
   function paint(nextContext) {
+    if (paintContext?.point !== nextContext.point) bodyDirty = true;
     paintContext = nextContext;
     if (options.visibility === "pinned" && !nextContext.pinned) {
       hide();
       return;
     }
+    if (hideTimer !== void 0) {
+      clearTimeout(hideTimer);
+      hideTimer = void 0;
+    }
+    const delay = tooltipDelay(options.showDelay);
+    if (!delayElapsed && (!element || element.hidden) && delay > 0) {
+      if (showTimer === void 0) {
+        showTimer = setTimeout(() => {
+          showTimer = void 0;
+          const latest = paintContext;
+          if (!latest) return;
+          delayElapsed = true;
+          paint(latest);
+        }, delay);
+      }
+      return;
+    }
     const tooltipElement = ensureElement();
     syncPortal();
+    const motionSnapshot = tooltipMotion?.beforePaint(tooltipElement);
+    tooltipElement.style.visibility = "hidden";
+    tooltipElement.removeAttribute("hidden");
     tooltipElement.className = options.className ? `ts-chart-tooltip ${options.className}` : "ts-chart-tooltip";
     const points = orderChartTooltipPoints(
       nextContext.points,
@@ -60,6 +100,13 @@ function createTooltipExtension(extensionContext) {
       resolvedContent,
       nextContext.pinned
     );
+    if (custom !== customBody) {
+      Object.assign(
+        tooltipElement.style,
+        custom ? customTooltipCardStyle : tooltipCardStyle
+      );
+      customBody = custom;
+    }
     if (!custom) {
       if (typeof resolvedContent === "string") {
         paintPlainTooltip(tooltipElement, resolvedContent);
@@ -76,8 +123,6 @@ function createTooltipExtension(extensionContext) {
     tooltipElement.style.pointerEvents = nextContext.pinned ? "auto" : "none";
     tooltipElement.style.userSelect = nextContext.pinned ? "text" : "none";
     tooltipElement.dataset.sticky = String(nextContext.pinned);
-    tooltipElement.style.visibility = "hidden";
-    tooltipElement.removeAttribute("hidden");
     anchor = resolveChartTooltipAnchor(
       nextContext.point,
       points,
@@ -86,8 +131,11 @@ function createTooltipExtension(extensionContext) {
       options,
       nextContext.focus
     );
-    position();
+    position(!motionSnapshot);
     tooltipElement.style.removeProperty("visibility");
+    if (motionSnapshot) {
+      tooltipMotion?.afterPaint(tooltipElement, motionSnapshot, options.motion);
+    }
   }
   function ensureElement() {
     if (element) return element;
@@ -115,32 +163,46 @@ function createTooltipExtension(extensionContext) {
       position();
     });
   }
-  function position() {
+  function position(defer = false) {
     if (!paintContext || !element || !anchor) return;
+    const currentContext = paintContext;
+    const currentElement = element;
+    const placement = options.placement;
+    const offset = options.offset;
+    const { x, y } = anchor;
     if (portalInstance) {
-      const visible = portalInstance.position({
-        scene: paintContext.scene,
-        surface: paintContext.surface,
+      const request = {
+        scene: currentContext.scene,
+        surface: currentContext.surface,
         anchor,
-        placement: options.placement,
-        offset: options.offset
-      });
-      if (!visible) element.setAttribute("hidden", "");
+        placement,
+        offset
+      };
+      if (defer && deferredPortalPosition in portalInstance && typeof portalInstance[deferredPortalPosition] === "function") {
+        portalInstance[deferredPortalPosition](request);
+      } else if (!portalInstance.position(request)) {
+        currentElement.setAttribute("hidden", "");
+      }
       return;
     }
-    placeTooltip(
-      element,
-      anchor.x,
-      anchor.y,
-      {
-        left: 0,
-        top: 0,
-        right: paintContext.scene.width,
-        bottom: paintContext.scene.height
-      },
-      options.placement,
-      options.offset
-    );
+    const measure = () => {
+      if (paintContext !== currentContext) return;
+      return measureTooltip(
+        currentElement,
+        x,
+        y,
+        {
+          left: 0,
+          top: 0,
+          right: currentContext.scene.width,
+          bottom: currentContext.scene.height
+        },
+        placement,
+        offset
+      );
+    };
+    if (defer) positionTooltip(measure);
+    else measure()?.();
   }
   function syncPortal() {
     if (!element) return;
@@ -208,6 +270,7 @@ function createTooltipExtension(extensionContext) {
     if (changed) {
       callback({
         element: bodyElement,
+        primaryPoint: paintContext?.point,
         points,
         content,
         pinned,
@@ -228,15 +291,42 @@ function createTooltipExtension(extensionContext) {
     bodyScene = void 0;
     bodyPoints = [];
   }
-  function hide() {
+  function hide(immediate = false, restart = false) {
+    const hadContext = paintContext !== void 0;
+    if (showTimer !== void 0) clearTimeout(showTimer);
+    showTimer = void 0;
+    delayElapsed = false;
     paintContext = void 0;
     anchor = null;
-    portalInstance?.hide();
-    element?.setAttribute("hidden", "");
-    hideTooltipBody();
+    const currentElement = element;
+    if (!immediate && hideTimer !== void 0) return;
+    const delay = tooltipDelay(options.hideDelay);
+    if (!immediate && (hadContext || restart) && currentElement && !currentElement.hidden && delay > 0) {
+      if (hideTimer === void 0) {
+        hideTimer = setTimeout(() => {
+          hideTimer = void 0;
+          hide(true);
+        }, delay);
+      }
+      return;
+    }
+    if (hideTimer !== void 0) clearTimeout(hideTimer);
+    hideTimer = void 0;
+    if (!currentElement || currentElement.hidden) {
+      portalInstance?.hide();
+      hideTooltipBody();
+      return;
+    }
+    const complete = () => {
+      portalInstance?.hide();
+      currentElement.setAttribute("hidden", "");
+      hideTooltipBody();
+    };
+    if (tooltipMotion?.hide(currentElement, options.motion, complete)) return;
+    complete();
   }
   function destroy() {
-    hide();
+    hide(true);
     deactivateTooltipBody();
     portalInstance?.destroy();
     portalInstance = void 0;
@@ -245,6 +335,7 @@ function createTooltipExtension(extensionContext) {
       view?.cancelAnimationFrame?.(positionFrame);
       positionFrame = void 0;
     }
+    tooltipMotion?.destroy(element);
     resizeObserver?.disconnect();
     resizeObserver = void 0;
     element?.remove();
@@ -263,6 +354,26 @@ function samePointList(left, right) {
     (point, index) => point.key === right[index]?.key && point.markId === right[index]?.markId && point.datumIndex === right[index]?.datumIndex
   );
 }
+const customTooltipCardStyle = {
+  maxWidth: "none",
+  padding: "0",
+  border: "none",
+  borderRadius: "0",
+  background: "transparent",
+  color: "inherit",
+  boxShadow: "none",
+  font: "inherit"
+};
+const tooltipCardStyle = {
+  maxWidth: "var(--ts-chart-tooltip-max-width, min(24rem, 80%))",
+  padding: "var(--ts-chart-tooltip-padding, 0.4rem 0.55rem)",
+  border: "var(--ts-chart-tooltip-border, 1px solid color-mix(in srgb, CanvasText 18%, transparent))",
+  borderRadius: "var(--ts-chart-tooltip-border-radius, 0.45rem)",
+  background: "var(--ts-chart-tooltip-background, Canvas)",
+  color: "var(--ts-chart-tooltip-color, CanvasText)",
+  boxShadow: "var(--ts-chart-tooltip-shadow, 0 6px 24px rgb(0 0 0 / 0.14))",
+  font: "var(--ts-chart-tooltip-font, 500 0.75rem/1.3 system-ui, sans-serif)"
+};
 function createTooltip(document) {
   const tooltipElement = document.createElement("div");
   tooltipElement.className = "ts-chart-tooltip";
@@ -271,14 +382,7 @@ function createTooltip(document) {
   Object.assign(tooltipElement.style, {
     position: "absolute",
     zIndex: "1",
-    maxWidth: "min(24rem, 80%)",
-    padding: "0.4rem 0.55rem",
-    border: "1px solid color-mix(in srgb, CanvasText 18%, transparent)",
-    borderRadius: "0.45rem",
-    background: "Canvas",
-    color: "CanvasText",
-    boxShadow: "0 6px 24px rgb(0 0 0 / 0.14)",
-    font: "500 0.75rem/1.3 system-ui, sans-serif",
+    ...tooltipCardStyle,
     pointerEvents: "none",
     overflowWrap: "anywhere"
   });
@@ -482,6 +586,13 @@ function paintStructuredTooltip(tooltipElement, content) {
       const line = document.createElement("div");
       line.className = "ts-chart-tooltip__row";
       line.style.cssText = "display:grid;grid-template-columns:.55rem minmax(0,1fr) auto;align-items:center;column-gap:.4rem";
+      line.dataset.active = String(row.active === true);
+      if (row.active) {
+        line.style.fontWeight = "var(--ts-chart-tooltip-active-row-font-weight, 700)";
+        line.style.background = "var(--ts-chart-tooltip-active-row-background, color-mix(in srgb, currentColor 12%, transparent))";
+        line.style.borderRadius = "var(--ts-chart-tooltip-active-row-border-radius, .2rem)";
+        line.style.boxShadow = "var(--ts-chart-tooltip-active-row-shadow, 0 0 0 2px color-mix(in srgb, currentColor 12%, transparent))";
+      }
       const swatch = row.color ? createTooltipSwatch(document, row.color) : document.createElement("span");
       const label = document.createElement("span");
       label.textContent = row.label;
@@ -521,9 +632,6 @@ function configureTooltipSemantics(tooltipElement, content, custom, pinned) {
   tooltipElement.setAttribute("role", "status");
   tooltipElement.setAttribute("aria-live", "polite");
   tooltipElement.removeAttribute("aria-modal");
-  if (!custom && typeof content === "string") {
-    tooltipElement.removeAttribute("aria-label");
-  }
 }
 function createTooltipSwatch(document, color) {
   const swatch = document.createElement("span");
@@ -623,6 +731,9 @@ function resolveTooltipCoordinate(axis, source, point, points, scene, pointer, f
 }
 function chartValueEqual(left, right) {
   return left instanceof Date && right instanceof Date ? left.getTime() === right.getTime() : left === right;
+}
+function tooltipDelay(value) {
+  return value !== void 0 && Number.isFinite(value) && value > 0 ? Math.min(value, 2147483647) : 0;
 }
 export {
   tooltip

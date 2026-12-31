@@ -30,131 +30,153 @@ function boxX(source, options) {
 const interactiveBoxChildren = /* @__PURE__ */ new Set(["box", "outlier"]);
 function box(source, options, category, numeric, orientation) {
   const data = Array.isArray(source) ? source : Array.from(source);
-  return createMark(({ markIndex }) => {
-    const id = options.id ?? `box-${orientation}-${markIndex}`;
-    const categoryValues = channelValues(data, category, () => void 0);
-    const numericValues = channelValues(data, numeric, () => void 0);
-    const keys = inferredKeyValues(data, options.key, {
-      groups: categoryValues,
-      markId: id,
-      warningIdentity: options
-    });
-    const rows = boxRows(data, {
-      category: (_datum, { index }) => categoryValues[index],
-      value: (_datum, { index }) => numericValues[index]
-    });
-    const summaries = rows.flatMap(
-      (row) => row.kind === "summary" ? [{ ...row, markKey: `box:${valueKey(row.category)}` }] : []
-    );
-    const outliers = rows.flatMap((row) => {
-      if (row.kind !== "outlier") return [];
-      const sourceIndex = row.sourceIndexes[0];
-      return [
-        {
-          ...row,
-          markKey: `box:${valueKey(row.category)}:outlier:${valueKey(
-            keys[sourceIndex]
-          )}`
-        }
+  const xScale = options.xScale ?? "x";
+  const yScale = options.yScale ?? "y";
+  return createMark(
+    ({ markIndex }) => {
+      const id = options.id ?? `box-${orientation}-${markIndex}`;
+      const categoryValues = channelValues(data, category, () => void 0);
+      const numericValues = channelValues(data, numeric, () => void 0);
+      const keys = inferredKeyValues(data, options.key, {
+        groups: categoryValues,
+        markId: id,
+        warningIdentity: options
+      });
+      const rows = boxRows(data, {
+        category: (_datum, { index }) => categoryValues[index],
+        value: (_datum, { index }) => numericValues[index]
+      });
+      const summaries = rows.flatMap(
+        (row) => row.kind === "summary" ? [{ ...row, markKey: `box:${valueKey(row.category)}` }] : []
+      );
+      const outliers = rows.flatMap((row) => {
+        if (row.kind !== "outlier") return [];
+        const sourceIndex = row.sourceIndexes[0];
+        return [
+          {
+            ...row,
+            markKey: `box:${valueKey(row.category)}:outlier:${valueKey(
+              keys[sourceIndex]
+            )}`
+          }
+        ];
+      });
+      const stroke = options.stroke ?? "currentColor";
+      const children = orientation === "y" ? [
+        link(summaries, {
+          id: "whisker",
+          x1: "category",
+          y1: "whiskerLow",
+          x2: "category",
+          y2: "whiskerHigh",
+          key: "markKey",
+          stroke,
+          strokeOpacity: options.strokeOpacity,
+          strokeWidth: options.strokeWidth ?? 1,
+          lineCap: "butt",
+          xScale,
+          yScale
+        }),
+        barY(summaries, {
+          id: "box",
+          x: "category",
+          y: "median",
+          y1: "q1",
+          y2: "q3",
+          key: "markKey",
+          fill: options.fill ?? "#ccc",
+          fillOpacity: options.fillOpacity,
+          inset: options.inset,
+          xScale,
+          yScale
+        }),
+        tickY(summaries, {
+          id: "median",
+          x: "category",
+          y: "median",
+          key: "markKey",
+          stroke,
+          strokeOpacity: options.strokeOpacity,
+          strokeWidth: options.strokeWidth ?? 2,
+          inset: options.inset,
+          xScale,
+          yScale
+        }),
+        dot(outliers, {
+          id: "outlier",
+          x: "category",
+          y: "value",
+          key: "markKey",
+          r: options.r ?? 3,
+          fill: "none",
+          stroke,
+          strokeOpacity: options.strokeOpacity,
+          strokeWidth: options.strokeWidth ?? 1.5,
+          xScale,
+          yScale
+        })
+      ] : [
+        link(summaries, {
+          id: "whisker",
+          x1: "whiskerLow",
+          y1: "category",
+          x2: "whiskerHigh",
+          y2: "category",
+          key: "markKey",
+          stroke,
+          strokeOpacity: options.strokeOpacity,
+          strokeWidth: options.strokeWidth ?? 1,
+          lineCap: "butt",
+          xScale,
+          yScale
+        }),
+        barX(summaries, {
+          id: "box",
+          x: "median",
+          x1: "q1",
+          x2: "q3",
+          y: "category",
+          key: "markKey",
+          fill: options.fill ?? "#ccc",
+          fillOpacity: options.fillOpacity,
+          inset: options.inset,
+          xScale,
+          yScale
+        }),
+        tickX(summaries, {
+          id: "median",
+          x: "median",
+          y: "category",
+          key: "markKey",
+          stroke,
+          strokeOpacity: options.strokeOpacity,
+          strokeWidth: options.strokeWidth ?? 2,
+          inset: options.inset,
+          xScale,
+          yScale
+        }),
+        dot(outliers, {
+          id: "outlier",
+          x: "value",
+          y: "category",
+          key: "markKey",
+          r: options.r ?? 3,
+          fill: "none",
+          stroke,
+          strokeOpacity: options.strokeOpacity,
+          strokeWidth: options.strokeWidth ?? 1.5,
+          xScale,
+          yScale
+        })
       ];
-    });
-    const stroke = options.stroke ?? "currentColor";
-    const children = orientation === "y" ? [
-      link(summaries, {
-        id: "whisker",
-        x1: "category",
-        y1: "whiskerLow",
-        x2: "category",
-        y2: "whiskerHigh",
-        key: "markKey",
-        stroke,
-        strokeOpacity: options.strokeOpacity,
-        strokeWidth: options.strokeWidth ?? 1,
-        lineCap: "butt"
-      }),
-      barY(summaries, {
-        id: "box",
-        x: "category",
-        y: "median",
-        y1: "q1",
-        y2: "q3",
-        key: "markKey",
-        fill: options.fill ?? "#ccc",
-        fillOpacity: options.fillOpacity,
-        inset: options.inset
-      }),
-      tickY(summaries, {
-        id: "median",
-        x: "category",
-        y: "median",
-        key: "markKey",
-        stroke,
-        strokeOpacity: options.strokeOpacity,
-        strokeWidth: options.strokeWidth ?? 2,
-        inset: options.inset
-      }),
-      dot(outliers, {
-        id: "outlier",
-        x: "category",
-        y: "value",
-        key: "markKey",
-        r: options.r ?? 3,
-        fill: "none",
-        stroke,
-        strokeOpacity: options.strokeOpacity,
-        strokeWidth: options.strokeWidth ?? 1.5
-      })
-    ] : [
-      link(summaries, {
-        id: "whisker",
-        x1: "whiskerLow",
-        y1: "category",
-        x2: "whiskerHigh",
-        y2: "category",
-        key: "markKey",
-        stroke,
-        strokeOpacity: options.strokeOpacity,
-        strokeWidth: options.strokeWidth ?? 1,
-        lineCap: "butt"
-      }),
-      barX(summaries, {
-        id: "box",
-        x: "median",
-        x1: "q1",
-        x2: "q3",
-        y: "category",
-        key: "markKey",
-        fill: options.fill ?? "#ccc",
-        fillOpacity: options.fillOpacity,
-        inset: options.inset
-      }),
-      tickX(summaries, {
-        id: "median",
-        x: "median",
-        y: "category",
-        key: "markKey",
-        stroke,
-        strokeOpacity: options.strokeOpacity,
-        strokeWidth: options.strokeWidth ?? 2,
-        inset: options.inset
-      }),
-      dot(outliers, {
-        id: "outlier",
-        x: "value",
-        y: "category",
-        key: "markKey",
-        r: options.r ?? 3,
-        fill: "none",
-        stroke,
-        strokeOpacity: options.strokeOpacity,
-        strokeWidth: options.strokeWidth ?? 1.5
-      })
-    ];
-    return initializeCompositeMark(id, children, {
-      motion: options.motion,
-      interactiveChildren: interactiveBoxChildren
-    });
-  });
+      return initializeCompositeMark(id, children, {
+        motion: options.motion,
+        interactiveChildren: interactiveBoxChildren
+      });
+    },
+    options.motion,
+    options.renderer
+  );
 }
 function summarizeBoxes(data, categoryValues, numericValues) {
   const summaries = [];

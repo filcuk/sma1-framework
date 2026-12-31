@@ -60,6 +60,7 @@ function interactiveColorLegend(options) {
       );
       return {
         kind: "interactive-color-legend",
+        hover: options.hover === "series",
         key: "interactive-color-legend",
         extension: interactiveLegendControlExtension,
         fallbackNodeKey: "legend",
@@ -154,13 +155,30 @@ const interactiveLegendControlExtension = {
   create: createInteractiveLegendControl
 };
 function createInteractiveLegendControl({
-  container
+  container,
+  setStateFocus
 }) {
   let root;
   let status;
   const buttons = /* @__PURE__ */ new Map();
+  let pointerValue = null;
+  let keyboardValue = null;
+  let paintedValue = null;
+  let renderedScene;
+  const paintEmphasis = (force = false) => {
+    const value = pointerValue ?? keyboardValue;
+    if (force || !Object.is(value, paintedValue)) {
+      const group = value === null ? [] : renderedScene?.points.filter(
+        (point) => Object.is(point.group, value)
+      ) ?? [];
+      setStateFocus(
+        group.length ? { primary: group[0], group, source: "legend", pinned: false } : null
+      );
+      paintedValue = value;
+    }
+  };
   return {
-    update(nextControl) {
+    update(nextControl, scene) {
       const control = asInteractiveLegendControl(nextControl);
       const element = ensureRoot(container);
       if (!element.isConnected || element.parentElement !== container) {
@@ -180,6 +198,29 @@ function createInteractiveLegendControl({
         const button = buttons.get(item.key) ?? createButton(element, item.key);
         buttons.set(item.key, button);
         syncButton(button, item, control);
+        if (control.hover && item.visible) {
+          button.onpointerenter = () => {
+            pointerValue = item.value;
+            paintEmphasis();
+          };
+          button.onpointerleave = () => {
+            pointerValue = null;
+            paintEmphasis();
+          };
+          button.onfocus = () => {
+            keyboardValue = item.value;
+            paintEmphasis();
+          };
+          button.onblur = () => {
+            keyboardValue = null;
+            paintEmphasis();
+          };
+        } else {
+          button.onpointerenter = null;
+          button.onpointerleave = null;
+          button.onfocus = null;
+          button.onblur = null;
+        }
       }
       for (const [key, button] of buttons) {
         if (retained.has(key)) continue;
@@ -197,11 +238,22 @@ function createInteractiveLegendControl({
       if (status && status !== element.lastElementChild) element.append(status);
       const empty = control.items.every((item) => !item.visible);
       if (status) status.textContent = empty ? control.emptyLabel : "";
+      const available = (value) => control.hover && control.items.some(
+        (item) => item.visible && Object.is(item.value, value)
+      );
+      if (!available(pointerValue)) pointerValue = null;
+      if (!available(keyboardValue)) keyboardValue = null;
+      const sceneChanged = renderedScene !== scene;
+      renderedScene = scene;
+      paintEmphasis(paintedValue !== null && sceneChanged);
     },
     contains(target) {
       return Boolean(target && root?.contains(target));
     },
     destroy() {
+      pointerValue = null;
+      keyboardValue = null;
+      paintEmphasis();
       root?.remove();
       root = void 0;
       status = void 0;

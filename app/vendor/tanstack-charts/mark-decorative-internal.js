@@ -1,6 +1,7 @@
 function createDecorativeMark(mark, transform, options) {
   return {
     motion: mark.motion,
+    renderer: mark.renderer,
     initialize(context) {
       const initialized = mark.initialize(context);
       assertConditionalMetadata(initialized, initialized.id, options);
@@ -14,7 +15,11 @@ function createDecorativeMark(mark, transform, options) {
       return {
         ...base,
         render: initialized.render,
-        postDomain: composePostDomain(initialized.postDomain, transform),
+        postDomain: composePostDomain(
+          initialized.postDomain,
+          transform,
+          initialized
+        ),
         ...resolveLayout ? {
           resolveLayout(layoutContext) {
             const resolved = resolveLayout(layoutContext);
@@ -29,7 +34,11 @@ function createDecorativeMark(mark, transform, options) {
               render: resolved.render,
               postDomain: composePostDomain(
                 resolved.postDomain ?? initialized.postDomain,
-                transform
+                transform,
+                {
+                  id: initialized.id,
+                  states: resolved.states ?? initialized.states
+                }
               )
             };
           }
@@ -39,7 +48,7 @@ function createDecorativeMark(mark, transform, options) {
   };
 }
 function assertConditionalMetadata(mark, id, options) {
-  if (options.conditional === "reject" && (mark.focus !== void 0 || mark.states !== void 0)) {
+  if (options.conditional !== "remove" && (mark.focus !== void 0 || options.conditional === "reject" && mark.states !== void 0)) {
     throw new TypeError(
       `decorative() cannot wrap mark "${id}" with focus or state behavior`
     );
@@ -50,8 +59,8 @@ function withoutLayoutLabels(value, policy) {
   const { layoutLabels: _layoutLabels, ...rest } = value;
   return rest;
 }
-function composePostDomain(existing, transform) {
-  return (scene) => transform(existing ? existing(scene) : scene);
+function composePostDomain(existing, transform, metadata) {
+  return (scene) => transform(existing ? existing(scene) : scene, metadata);
 }
 export {
   createDecorativeMark

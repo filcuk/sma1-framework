@@ -1,6 +1,6 @@
 # @tanstack/charts (vendored)
 
-Pinned **0.9.0** runtime ESM from the package `dist/` (`.js` only; no
+Pinned **1.7.2** runtime ESM from the package `dist/` (`.js` only; no
 framework adapters, no `.d.ts`).
 
 Import with **relative** paths from app modules, e.g.

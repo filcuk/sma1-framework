@@ -10,7 +10,10 @@ import {
 } from "./hierarchy-flat-internal.js";
 import { channelValues, isChartKey, isFiniteNumber, visualValue } from "./mark.js";
 import { createPolarMark } from "./polar-mark-internal.js";
-import { resolvePolarSector } from "./polar-sector-internal.js";
+import { projectPolarSector, resolvePolarSector } from "./polar-sector-internal.js";
+import {
+  sceneMotionNode
+} from "./scene-motion-internal.js";
 import { valueKey } from "./scales.js";
 function sunburst(source, options) {
   const hierarchyOptions = options.path !== void 0 ? { path: options.path, delimiter: options.delimiter } : {
@@ -39,14 +42,19 @@ function sunburst(source, options) {
       return compared;
     });
   }
+  const layoutRoot = resolveLayoutRoot(hierarchy.root, options.rootId);
+  const visibleDepth = options.visibleDepth ?? layoutRoot.height;
+  if (options.visibleDepth !== void 0) {
+    assertPositiveInteger(visibleDepth, "visibleDepth");
+  }
   const ringPadding = options.ringPadding ?? 0;
   assertNonnegativeFinite(ringPadding, "ringPadding");
-  const ringCount = hierarchy.root.height;
+  const ringCount = Math.min(layoutRoot.height, visibleDepth);
   const partitioned = createPartition().size([
     1,
-    Math.max(1, ringCount + 1)
-  ])(hierarchy.root);
-  const nodes = partitioned.descendants().slice(1).filter((node) => node.x1 > node.x0).map((node) => ({
+    Math.max(1, layoutRoot.height + 1)
+  ])(layoutRoot);
+  const nodes = partitioned.descendants().slice(1).filter((node) => node.depth <= visibleDepth && node.x1 > node.x0).map((node) => ({
     node: context(node),
     start: node.x0,
     end: node.x1
@@ -133,7 +141,7 @@ function sunburst(source, options) {
               y: layout.centerY + y,
               color: fill
             };
-            children.push({
+            const area = {
               kind: "area",
               key,
               points: sector.points,
@@ -148,8 +156,20 @@ function sunburst(source, options) {
                 strokeDasharray: options.strokeDasharray,
                 opacity: options.opacity,
                 lineJoin: "round"
+              },
+              [sceneMotionNode]: {
+                path: {
+                  values: [startAngle, endAngle, radius1, radius2],
+                  project: projectSunburstSectorPath
+                },
+                hierarchy: {
+                  markId: id,
+                  id: node.id,
+                  ancestorIds: node.ancestorIds
+                }
               }
-            });
+            };
+            children.push(area);
             points.push(point);
           });
           return {
@@ -170,8 +190,18 @@ function sunburst(source, options) {
         }
       };
     },
-    options.motion
+    options.motion,
+    options.renderer
   );
+}
+function projectSunburstSectorPath(values) {
+  return projectPolarSector({
+    startAngle: values[0],
+    endAngle: values[1],
+    innerRadius: values[2],
+    outerRadius: values[3],
+    cornerRadius: 0
+  });
 }
 function sunburstNodeContext(node) {
   return {
@@ -193,6 +223,22 @@ function assertNonnegativeFinite(value, description) {
       `sunburst: ${description} must be nonnegative and finite`
     );
   }
+}
+function assertPositiveInteger(value, description) {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new TypeError(`sunburst: ${description} must be a positive integer`);
+  }
+}
+function resolveLayoutRoot(root, rootId) {
+  if (rootId === void 0) return root.copy();
+  if (typeof rootId !== "string" || rootId.length === 0) {
+    throw new TypeError("sunburst: rootId must be a nonempty string");
+  }
+  const selected = root.descendants().find((node) => node.data.id === rootId);
+  if (!selected) {
+    throw new TypeError(`sunburst: rootId "${rootId}" does not exist`);
+  }
+  return selected.copy();
 }
 function classes(base, custom) {
   return custom ? `${base} ${custom}` : base;

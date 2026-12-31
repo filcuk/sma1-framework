@@ -14,6 +14,8 @@ import { resolveNumericScale } from "./scale-input.js";
 import { valueKey } from "./scales.js";
 function dot(source, options = {}) {
   const data = Array.isArray(source) ? source : Array.from(source);
+  const xScale = options.xScale ?? "x";
+  const yScale = options.yScale ?? "y";
   return createMarkWithScaleValues(
     ({ markIndex }) => {
       const id = options.id ?? `dot-${markIndex}`;
@@ -112,8 +114,8 @@ function dot(source, options = {}) {
         };
       };
       const channels = {
-        ...layout?.axis !== "x" ? { x: { scale: "x", values: xValues.filter(isChartValue) } } : {},
-        ...layout?.axis !== "y" ? { y: { scale: "y", values: yValues.filter(isChartValue) } } : {},
+        ...layout?.axis !== "x" ? { x: { scale: xScale, values: xValues.filter(isChartValue) } } : {},
+        ...layout?.axis !== "y" ? { y: { scale: yScale, values: yValues.filter(isChartValue) } } : {},
         color: {
           scale: "color",
           values: colorValues.filter(isChartKey)
@@ -121,6 +123,7 @@ function dot(source, options = {}) {
       };
       const initialized = {
         id,
+        seriesFromColor: options.z !== void 0 && options.color === void 0,
         states: markStates(data, options.states),
         channels
       };
@@ -128,12 +131,12 @@ function dot(source, options = {}) {
         return {
           ...initialized,
           render: ({ scales, color: resolveColor }) => {
-            const xScale = requiredScale(scales.x, "x");
-            const yScale = requiredScale(scales.y, "y");
+            const resolvedXScale = requiredScale(scales[xScale], xScale);
+            const resolvedYScale = requiredScale(scales[yScale], yScale);
             const positions = projectLayoutY(
-              projectLayoutX(sourceRows, xValues, xScale),
+              projectLayoutX(sourceRows, xValues, resolvedXScale),
               yValues,
-              yScale
+              resolvedYScale
             );
             return renderPositions(positions, resolveColor);
           }
@@ -146,7 +149,7 @@ function dot(source, options = {}) {
             const measured2 = projectLayoutX(
               sourceRows,
               xValues,
-              requiredScale(scales.x, "x")
+              requiredScale(scales[xScale], xScale)
             ).filter((row) => isNonnegativeFiniteNumber(radii[row.sourceIndex]));
             const crossPositions2 = resolveCrossPositions(
               layout,
@@ -168,7 +171,7 @@ function dot(source, options = {}) {
           const measured = projectLayoutY(
             sourceRows,
             yValues,
-            requiredScale(scales.y, "y")
+            requiredScale(scales[yScale], yScale)
           ).filter((row) => isNonnegativeFiniteNumber(radii[row.sourceIndex]));
           const crossPositions = resolveCrossPositions(
             layout,
@@ -189,11 +192,12 @@ function dot(source, options = {}) {
         }
       };
     },
-    options.motion
+    options.motion,
+    options.renderer
   );
 }
-function requiredScale(scale, axis) {
-  if (!scale) throw new TypeError(`dot: missing ${axis} scale`);
+function requiredScale(scale, id) {
+  if (!scale) throw new TypeError(`dot: missing ${id} scale`);
   return scale;
 }
 function resolveCrossPositions(layout, chart, measuredPositions, radii) {

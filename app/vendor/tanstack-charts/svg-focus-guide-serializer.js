@@ -1,6 +1,39 @@
 import { renderFocusGuideLayer } from "./svg-renderer.js";
+function renderSvgFocusLayerWithRenderer(svg, scene, node, options, renderSvg, placement) {
+  const root = parseSvgMarkup(
+    svg.ownerDocument,
+    renderSvg({ ...scene, nodes: [node] }, options)
+  );
+  const layer = root && keyedElement(root, node.key);
+  if (!root || !layer || layer.localName !== "g") {
+    throw new Error(
+      `The SVG renderer must preserve a g[data-ts-key="${node.key}"] element when serializing focus guides.`
+    );
+  }
+  if (placement) {
+    layer.classList.add(
+      "ts-chart__focus-guide-layer",
+      `ts-chart__focus-guide-layer--${placement}`
+    );
+    layer.setAttribute("data-ts-focus-layer", placement);
+    layer.setAttribute("data-ts-focus-guide-layer", placement);
+    layer.setAttribute("aria-hidden", "true");
+    layer.setAttribute(
+      "visibility",
+      node.children.length ? "visible" : "hidden"
+    );
+    mergeFocusGuideClipFallback(
+      svg.ownerDocument,
+      layer,
+      node.children,
+      placement,
+      options.idPrefix ?? ""
+    );
+  }
+  copyMissingRendererDefinitions(svg, root, layer, node.key);
+  return layer.outerHTML;
+}
 function renderFocusGuideLayerWithRenderer(svg, scene, nodes, placement, options, renderSvg) {
-  const document = svg.ownerDocument;
   const key = `focus-guide-layer:${placement}`;
   const wrapper = {
     kind: "group",
@@ -9,38 +42,14 @@ function renderFocusGuideLayerWithRenderer(svg, scene, nodes, placement, options
     ariaHidden: true,
     children: nodes
   };
-  const markup = renderSvg(
-    {
-      ...scene,
-      nodes: [wrapper],
-      focusGuides: void 0
-    },
-    options
+  return renderSvgFocusLayerWithRenderer(
+    svg,
+    { ...scene, focusGuides: void 0 },
+    wrapper,
+    options,
+    renderSvg,
+    placement
   );
-  const root = parseSvgMarkup(document, markup);
-  const layer = root ? keyedElement(root, key) : void 0;
-  if (!root || !layer || layer.localName !== "g") {
-    throw new Error(
-      `The SVG renderer must preserve a g[data-ts-key="${key}"] element when serializing focus guides.`
-    );
-  }
-  layer.classList.add(
-    "ts-chart__focus-guide-layer",
-    `ts-chart__focus-guide-layer--${placement}`
-  );
-  layer.setAttribute("data-ts-focus-layer", placement);
-  layer.setAttribute("data-ts-focus-guide-layer", placement);
-  layer.setAttribute("aria-hidden", "true");
-  layer.setAttribute("visibility", nodes.length ? "visible" : "hidden");
-  mergeFocusGuideClipFallback(
-    document,
-    layer,
-    nodes,
-    placement,
-    options.idPrefix ?? ""
-  );
-  copyMissingRendererDefinitions(svg, root, layer, key);
-  return layer.outerHTML;
 }
 function mergeFocusGuideClipFallback(document, layer, nodes, placement, idPrefix) {
   const fallback = parseSvgFragment(
@@ -132,5 +141,6 @@ function keyedElements(root) {
   ];
 }
 export {
-  renderFocusGuideLayerWithRenderer
+  renderFocusGuideLayerWithRenderer,
+  renderSvgFocusLayerWithRenderer
 };

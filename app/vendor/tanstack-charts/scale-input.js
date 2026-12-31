@@ -33,19 +33,23 @@ function resolveNumericScale(source, values) {
   return (value) => scale(value) ?? Number.NaN;
 }
 function inferScaleDomain(scale, values, includeZero = false) {
-  const observed = values.filter(isChartValue);
-  if (!observed.length) return void 0;
   if (typeof scale.bandwidth === "function" || typeof scale.ticks !== "function") {
     const domain = [];
     const seen = /* @__PURE__ */ new Set();
-    for (const value of observed) {
-      const key = value instanceof Date ? `date:${value.getTime()}` : `${typeof value}:${String(value)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+    const dates = /* @__PURE__ */ new Set();
+    for (const value of values) {
+      if (!isChartValue(value)) continue;
+      const date = value instanceof Date;
+      const key = date ? value.getTime() : value;
+      const identities = date ? dates : seen;
+      if (identities.has(key)) continue;
+      identities.add(key);
       domain.push(value);
     }
-    return domain;
+    return domain.length ? domain : void 0;
   }
+  const observed = values.filter(isChartValue);
+  if (!observed.length) return void 0;
   const temporal = scale.domain().some((value) => value instanceof Date);
   if (temporal) {
     const dates = observed.filter(

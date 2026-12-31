@@ -27,7 +27,11 @@ import {
 } from "./regression.js";
 import { ridgelineX, ridgelineY } from "./ridgeline.js";
 import { link } from "./link.js";
-import { colorGradientLegend, colorLegend } from "./legend-static.js";
+import {
+  colorGradientLegend,
+  colorLegend,
+  colorLegendItems
+} from "./legend-static.js";
 import { createMark } from "./mark.js";
 import { compositeMark } from "./mark-composite.js";
 import { cell, rect } from "./rect.js";
@@ -91,6 +95,7 @@ export {
   cell,
   colorGradientLegend,
   colorLegend,
+  colorLegendItems,
   compositeMark,
   createChartAdapter,
   createChartRendererAdapter,

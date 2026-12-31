@@ -2,16 +2,24 @@ import { arc as createArc } from "d3-shape";
 import { isFiniteNumber, isNonnegativeFiniteNumber } from "./mark.js";
 const tau = Math.PI * 2;
 let polarSectorArc;
-function resolvePolarSector(sector) {
+function projectPolarSector(sector) {
   if (!isFiniteNumber(sector.startAngle) || !isFiniteNumber(sector.endAngle) || !isNonnegativeFiniteNumber(sector.innerRadius) || !isNonnegativeFiniteNumber(sector.outerRadius) || !isNonnegativeFiniteNumber(sector.cornerRadius)) {
     return void 0;
   }
-  const generator = polarSectorArc ??= createArc().startAngle((value) => value.startAngle).endAngle((value) => value.endAngle).innerRadius((value) => value.innerRadius).outerRadius((value) => value.outerRadius).cornerRadius((value) => value.cornerRadius);
-  const path = generator(sector);
-  if (typeof path !== "string" || !path) return void 0;
-  return { path, points: polarSectorBoundary(generator, sector) };
+  const generator = polarSectorArc ??= createArc().cornerRadius(
+    (value) => value.cornerRadius
+  );
+  return generator(sector) || void 0;
 }
-function polarSectorBoundary(generator, sector) {
+function resolvePolarSector(sector) {
+  const path = projectPolarSector(sector);
+  if (!path) return void 0;
+  return {
+    path,
+    points: tracePolarArcBoundary(polarSectorArc, sector, 0, [sector])
+  };
+}
+function tracePolarArcBoundary(generator, datum, index, data) {
   const points = [];
   const append = (x, y) => {
     if (!isFiniteNumber(x) || !isFiniteNumber(y)) return;
@@ -35,8 +43,8 @@ function polarSectorBoundary(generator, sector) {
         return;
       }
       const steps = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
-      for (let index = 0; index <= steps; index += 1) {
-        const angle = startAngle + sweep * index / steps;
+      for (let index2 = 0; index2 <= steps; index2 += 1) {
+        const angle = startAngle + sweep * index2 / steps;
         append(
           centerX + radius * Math.cos(angle),
           centerY + radius * Math.sin(angle)
@@ -49,7 +57,7 @@ function polarSectorBoundary(generator, sector) {
   const previousContext = generator.context();
   generator.context(context);
   try {
-    generator(sector);
+    generator(datum, index, data);
   } finally {
     generator.context(previousContext);
   }
@@ -68,5 +76,7 @@ function canvasArcSweep(startAngle, endAngle, counterclockwise) {
   return sweep < 0 ? sweep + tau : sweep;
 }
 export {
-  resolvePolarSector
+  projectPolarSector,
+  resolvePolarSector,
+  tracePolarArcBoundary
 };

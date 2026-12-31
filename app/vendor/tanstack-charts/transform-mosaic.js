@@ -1,5 +1,11 @@
 import { allocateProportionalIntervals } from "./proportional-interval-internal.js";
-import { toArray, transformKey, transformValues } from "./transform-internal.js";
+import {
+  isChartValue,
+  isFiniteNumber,
+  toArray,
+  transformKey,
+  transformValues
+} from "./transform-internal.js";
 function mosaicY(source, options) {
   return materializeMosaic(source, options, "y");
 }
@@ -200,12 +206,6 @@ function sumValues(values) {
 }
 function midpoint(start, end) {
   return start + (end - start) / 2;
-}
-function isChartValue(value) {
-  return typeof value === "string" || isFiniteNumber(value) || value instanceof Date && Number.isFinite(value.getTime());
-}
-function isFiniteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value);
 }
 function formatCategory(value) {
   return value instanceof Date ? value.toISOString() : JSON.stringify(value) ?? String(value);

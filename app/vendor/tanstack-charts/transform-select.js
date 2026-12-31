@@ -1,4 +1,5 @@
 import {
+  isFiniteNumber,
   materializeGroups,
   toArray,
   transformValues
@@ -48,9 +49,6 @@ function select(source, options) {
     if (selectedIndex !== void 0) selected.push(selectedIndex);
   }
   return [...new Set(selected)].sort((left, right) => left - right).flatMap((index) => index in data ? [data[index]] : []);
-}
-function isFiniteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value);
 }
 export {
   select

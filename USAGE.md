@@ -515,7 +515,7 @@ A custom popup joins in by calling `registerOpenPopup(close)` when it opens and 
 | **Toolbar helper** | `.toolbar` flex row for button groups. See [`demo.html`](demo.html). |
 | **Code highlighting** | Optional [Prism.js](https://prismjs.com/) via [`app/components/code-block.js`](app/components/code-block.js) and [`app/vendor/prism/`](app/vendor/prism/). Load vendor scripts on the page (see Code blocks in **Using components**). |
 | **Rich text editor** | Markdown + WYSIWYG via [Toast UI Editor](https://github.com/nhn/tui.editor); table merged-cell plugin; base64 image paste. [`app/components/rich-text-editor.js`](app/components/rich-text-editor.js). Large vendor bundle (~500KB+). |
-| **Charts** | Thin SVG host around [TanStack Charts](https://tanstack.com/charts/latest) (`initChart` / `mountChart`). Forks author `defineChart` marks/scales. Vendored ESM + import map for `d3-scale` / `d3-shape`. [`app/components/charts.js`](app/components/charts.js). Pre-alpha upstream. |
+| **Charts** | Thin SVG host around [TanStack Charts](https://tanstack.com/charts/latest) (`initChart` / `mountChart`). Forks author `defineChart` marks/scales. Vendored ESM + import map for `d3-scale` / `d3-shape`. [`app/components/charts.js`](app/components/charts.js). Upstream 1.x (stable API contract). |
 | **Diagrams** | Thin Mermaid host (`initDiagram` / `initDiagrams`) for text → SVG diagrams (flowchart, sequence, …). Vendored ESM + chunks under `app/vendor/mermaid/`. Theme follows light/dark. [`app/components/diagram.js`](app/components/diagram.js). |
 
 For live examples of each component, open [`demo.html`](demo.html) on a local server or your deployed site.
@@ -3588,7 +3588,7 @@ Markdown ↔ WYSIWYG uses the framework [segmented control](#segmented-control) 
 
 ### Charts (TanStack Charts)
 
-Thin host around vendored [TanStack Charts](https://tanstack.com/charts/latest) (`mountChart`). You author the chart definition (`defineChart`, marks, scales); this framework only mounts it into a `.charts` host and refreshes on theme change. Upstream is **pre-alpha** — expect API churn.
+Thin host around vendored [TanStack Charts](https://tanstack.com/charts/latest) (`mountChart`). You author the chart definition (`defineChart`, marks, scales); this framework only mounts it into a `.charts` host and refreshes on theme change. Upstream 1.x follows a stable compatibility contract: breaking changes only in a new major. Cartesian scale and axis options live under `scales: { x, y }` (both entries required; use `null` for an unused dimension).
 
 The host inherits `--font` / `--text`. Axis titles and tick labels are restyled in [`controls-charts.css`](app/css/controls-charts.css) to `--muted` at theme secondary sizes (`--charts-axis-title-size` / `--charts-tick-size`). Set `axis.tickLabels.fontSize` (CSS pixels) to match `--charts-tick-size` so guide layout matches the painted size — axis title size is CSS-only (upstream has no title `fontSize` option yet).
 
@@ -3641,20 +3641,22 @@ const definition = defineChart({
       fill: "var(--accent)",
     }),
   ],
-  x: {
-    scale: () => scaleBand().padding(0.18),
-    axis: {
-      label: "Fruit",
-      tickLabels: { fontSize: 13 }, // match --charts-tick-size
+  scales: {
+    x: {
+      scale: () => scaleBand().padding(0.18),
+      axis: {
+        label: "Fruit",
+        tickLabels: { fontSize: 13 }, // match --charts-tick-size
+      },
     },
-  },
-  y: {
-    scale: scaleLinear,
-    nice: true,
-    grid: true,
-    axis: {
-      label: "Sold",
-      tickLabels: { fontSize: 13 },
+    y: {
+      scale: scaleLinear,
+      nice: true,
+      grid: true,
+      axis: {
+        label: "Sold",
+        tickLabels: { fontSize: 13 },
+      },
     },
   },
   tooltip,

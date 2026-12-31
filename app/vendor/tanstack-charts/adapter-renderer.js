@@ -1,4 +1,4 @@
-import { mountChartRenderer } from "./renderer.js";
+import { mountChartRenderer, resolveChartRenderer } from "./renderer.js";
 import { createChartRuntime } from "./runtime.js";
 import {
   resolveChartAdapterLayout,
@@ -20,7 +20,7 @@ function createChartRendererAdapter(initialOptions) {
         },
         { measureText: options.measureText }
       );
-      return options.renderer.prerender(scene, {
+      return resolveChartRenderer(scene, options.renderer).prerender(scene, {
         ariaLabel: options.ariaLabel,
         ariaDescription: options.ariaDescription,
         className: options.className,

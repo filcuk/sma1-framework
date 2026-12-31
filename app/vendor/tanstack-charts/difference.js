@@ -21,87 +21,102 @@ function differenceX(source, options) {
 const interactiveDifferenceChildren = /* @__PURE__ */ new Set(["comparison", "primary"]);
 function difference(source, options, independent, comparison, primary, orientation) {
   const data = Array.isArray(source) ? source : Array.from(source);
-  return createMark(({ markIndex }) => {
-    const id = options.id ?? `difference-${orientation}-${markIndex}`;
-    const independentValues = channelValues(data, independent, () => void 0);
-    const comparisonValues = numericValues(data, comparison);
-    const primaryValues = numericValues(data, primary);
-    const groupValues = channelValues(data, options.z, () => null);
-    validateIndependentValues(
-      independentValues,
-      comparisonValues,
-      primaryValues,
-      orientation
-    );
-    const keys = inferredKeyValues(data, options.key, {
-      groups: groupValues,
-      candidates: [independentValues],
-      markId: id,
-      warningIdentity: options
-    });
-    const semanticValid = data.map(
-      (_datum, index) => isIndependent(independentValues[index]) && isFiniteNumber(comparisonValues[index]) && isFiniteNumber(primaryValues[index])
-    );
-    const domainIndependent = independentValues.filter(
-      (_value, index) => semanticValid[index]
-    );
-    const domainDependent = [
-      ...comparisonValues.filter(
+  const xScale = options.xScale ?? "x";
+  const yScale = options.yScale ?? "y";
+  return createMark(
+    ({ markIndex }) => {
+      const id = options.id ?? `difference-${orientation}-${markIndex}`;
+      const independentValues = channelValues(
+        data,
+        independent,
+        () => void 0
+      );
+      const comparisonValues = numericValues(data, comparison);
+      const primaryValues = numericValues(data, primary);
+      const groupValues = channelValues(data, options.z, () => null);
+      validateIndependentValues(
+        independentValues,
+        comparisonValues,
+        primaryValues,
+        orientation
+      );
+      const keys = inferredKeyValues(data, options.key, {
+        groups: groupValues,
+        candidates: [independentValues],
+        markId: id,
+        warningIdentity: options
+      });
+      const semanticValid = data.map(
+        (_datum, index) => isIndependent(independentValues[index]) && isFiniteNumber(comparisonValues[index]) && isFiniteNumber(primaryValues[index])
+      );
+      const domainIndependent = independentValues.filter(
         (_value, index) => semanticValid[index]
-      ),
-      ...primaryValues.filter(
-        (_value, index) => semanticValid[index]
-      )
-    ];
-    return {
-      id,
-      channels: orientation === "y" ? {
-        x: { scale: "x", values: domainIndependent },
-        y: { scale: "y", values: domainDependent }
-      } : {
-        x: { scale: "x", values: domainDependent },
-        y: { scale: "y", values: domainIndependent }
-      },
-      resolveLayout: ({ scales }) => {
-        const projection = resolveDifferenceScales(scales, orientation);
-        const positions = projectDifferenceValues(
-          independentValues,
-          comparisonValues,
-          primaryValues,
-          projection
-        );
-        const lobes = differenceLobes(
-          data,
-          independentValues,
-          comparisonValues,
-          primaryValues,
-          positions.independent,
-          positions.comparison,
-          positions.primary,
-          groupValues,
-          keys,
-          projection
-        );
-        const children = differenceChildren(
-          data,
-          options,
-          orientation,
-          materializeAreaRows(lobes),
-          independentValues,
-          comparisonValues,
-          primaryValues,
-          groupValues,
-          keys,
-          positions.valid
-        );
-        return adoptResolvedChildMark(
-          initializeCompositeMark(id, children, {
-            interactiveChildren: interactiveDifferenceChildren
-          })
-        );
-      }
-    };
-  }, options.motion);
+      );
+      const domainDependent = [
+        ...comparisonValues.filter(
+          (_value, index) => semanticValid[index]
+        ),
+        ...primaryValues.filter(
+          (_value, index) => semanticValid[index]
+        )
+      ];
+      return {
+        id,
+        channels: orientation === "y" ? {
+          x: { scale: xScale, values: domainIndependent },
+          y: { scale: yScale, values: domainDependent }
+        } : {
+          x: { scale: xScale, values: domainDependent },
+          y: { scale: yScale, values: domainIndependent }
+        },
+        resolveLayout: ({ scales }) => {
+          const projection = resolveDifferenceScales(
+            scales,
+            orientation,
+            xScale,
+            yScale
+          );
+          const positions = projectDifferenceValues(
+            independentValues,
+            comparisonValues,
+            primaryValues,
+            projection
+          );
+          const lobes = differenceLobes(
+            data,
+            independentValues,
+            comparisonValues,
+            primaryValues,
+            positions.independent,
+            positions.comparison,
+            positions.primary,
+            groupValues,
+            keys,
+            projection
+          );
+          const children = differenceChildren(
+            data,
+            options,
+            orientation,
+            materializeAreaRows(lobes),
+            independentValues,
+            comparisonValues,
+            primaryValues,
+            groupValues,
+            keys,
+            positions.valid
+          );
+          return adoptResolvedChildMark(
+            initializeCompositeMark(id, children, {
+              interactiveChildren: interactiveDifferenceChildren
+            })
+          );
+        }
+      };
+    },
+    options.motion,
+    options.renderer
+  );
 }
 function differenceChildren(data, options, orientation, areas, independentValues, comparisonValues, primaryValues, groupValues, keys, sharedValid) {
   const lineIndependent = (_datum, { index }) => sharedValid[index] ? independentValues[index] : void 0;
@@ -122,7 +137,9 @@ function differenceChildren(data, options, orientation, areas, independentValues
         color: noColor,
         key: "markKey",
         fill: options.positiveFill ?? "#3ca951",
-        fillOpacity: options.positiveFillOpacity ?? options.fillOpacity ?? 0.2
+        fillOpacity: options.positiveFillOpacity ?? options.fillOpacity ?? 0.2,
+        xScale: options.xScale,
+        yScale: options.yScale
       }) : areaX(areas.positive, {
         id: "positive",
         x1: "comparison",
@@ -132,7 +149,9 @@ function differenceChildren(data, options, orientation, areas, independentValues
         color: noColor,
         key: "markKey",
         fill: options.positiveFill ?? "#3ca951",
-        fillOpacity: options.positiveFillOpacity ?? options.fillOpacity ?? 0.2
+        fillOpacity: options.positiveFillOpacity ?? options.fillOpacity ?? 0.2,
+        xScale: options.xScale,
+        yScale: options.yScale
       })
     );
   }
@@ -147,7 +166,9 @@ function differenceChildren(data, options, orientation, areas, independentValues
         color: noColor,
         key: "markKey",
         fill: options.negativeFill ?? "#4269d0",
-        fillOpacity: options.negativeFillOpacity ?? options.fillOpacity ?? 0.2
+        fillOpacity: options.negativeFillOpacity ?? options.fillOpacity ?? 0.2,
+        xScale: options.xScale,
+        yScale: options.yScale
       }) : areaX(areas.negative, {
         id: "negative",
         x1: "comparison",
@@ -157,7 +178,9 @@ function differenceChildren(data, options, orientation, areas, independentValues
         color: noColor,
         key: "markKey",
         fill: options.negativeFill ?? "#4269d0",
-        fillOpacity: options.negativeFillOpacity ?? options.fillOpacity ?? 0.2
+        fillOpacity: options.negativeFillOpacity ?? options.fillOpacity ?? 0.2,
+        xScale: options.xScale,
+        yScale: options.yScale
       })
     );
   }
@@ -174,7 +197,9 @@ function differenceChildren(data, options, orientation, areas, independentValues
       strokeWidth: options.comparisonStrokeWidth ?? options.strokeWidth ?? 2.25,
       strokeDasharray: options.comparisonStrokeDasharray,
       points: options.points,
-      states: options.comparisonStates
+      states: options.comparisonStates,
+      xScale: options.xScale,
+      yScale: options.yScale
     }) : lineX(data, {
       id: "comparison",
       x: comparisonValue,
@@ -187,7 +212,9 @@ function differenceChildren(data, options, orientation, areas, independentValues
       strokeWidth: options.comparisonStrokeWidth ?? options.strokeWidth ?? 2.25,
       strokeDasharray: options.comparisonStrokeDasharray,
       points: options.points,
-      states: options.comparisonStates
+      states: options.comparisonStates,
+      xScale: options.xScale,
+      yScale: options.yScale
     }),
     orientation === "y" ? lineY(data, {
       id: "primary",
@@ -201,7 +228,9 @@ function differenceChildren(data, options, orientation, areas, independentValues
       strokeWidth: options.strokeWidth,
       strokeDasharray: options.strokeDasharray,
       points: options.points,
-      states: options.states
+      states: options.states,
+      xScale: options.xScale,
+      yScale: options.yScale
     }) : lineX(data, {
       id: "primary",
       x: primaryValue,
@@ -214,7 +243,9 @@ function differenceChildren(data, options, orientation, areas, independentValues
       strokeWidth: options.strokeWidth,
       strokeDasharray: options.strokeDasharray,
       points: options.points,
-      states: options.states
+      states: options.states,
+      xScale: options.xScale,
+      yScale: options.yScale
     })
   );
   return children;
@@ -222,10 +253,10 @@ function differenceChildren(data, options, orientation, areas, independentValues
 function numericValues(data, value) {
   return typeof value === "number" ? data.map(() => value) : channelValues(data, value, () => void 0);
 }
-function resolveDifferenceScales(scales, orientation) {
+function resolveDifferenceScales(scales, orientation, xScale, yScale) {
   const owner = orientation === "y" ? "differenceY" : "differenceX";
-  const x = scales.x;
-  const y = scales.y;
+  const x = scales[xScale];
+  const y = scales[yScale];
   if (!x || !y) {
     throw new TypeError(`${owner}: x and y scales are required`);
   }

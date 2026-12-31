@@ -3,12 +3,16 @@ import { resolveFocusGuides } from "./focus-presentation.js";
 import { resolveMarkStateScene } from "./mark-state.js";
 import { reconcileChartSvg, reconcileChartSvgFragment } from "./reconcile.js";
 import { chartSceneSource } from "./scene-source.js";
+import {
+  sceneMotionNode
+} from "./scene-motion-internal.js";
 import { viewportTranslationChanged } from "./scene-point-map.js";
 import { createChartSpring } from "./spring.js";
 import { renderChartSvgWithResources } from "./svg-resources.js";
 import { svgClientToScene } from "./svg-coordinates.js";
 import { valueKey } from "./scales.js";
 import { resolveRollingPathPlan } from "./motion-path.js";
+import { rectCornerRadiiPath, resolveRectCornerRadii } from "./renderer-rect.js";
 import { renderFocusGuideLayer } from "./svg-renderer.js";
 import {
   detachSvgFocusGuideLayers,
@@ -16,6 +20,7 @@ import {
   removeSvgFocusGuideLayer,
   restoreSvgFocusGuideLayers
 } from "./svg-focus-guide-layer.js";
+import { stagger } from "./motion-definition.js";
 const defaultDuration = 1100;
 const defaultStaggerRatio = 0.4;
 const defaultEasing = cubicBezier(0.85, 0, 0.15, 1);
@@ -37,6 +42,7 @@ function createSvgMotionRuntime(options, policy) {
   return {
     id: "svg-motion",
     ...policy,
+    createTooltip: (context) => createTooltipMotionController(options, policy, context),
     animateSvg(context) {
       let runtime = runtimes.get(context.container);
       if (!runtime) {
@@ -71,7 +77,9 @@ function createSvgMotionRuntime(options, policy) {
       );
       const tracks = [
         ...createBarTracks(root, context.scene, points, timing, runtime),
-        ...createLineTracks(root, context.scene, timing)
+        ...createPathEntranceTracks(root, context.scene, timing, false),
+        ...createPathEntranceTracks(root, context.scene, timing, true),
+        ...createArcTracks(root, context.scene, timing)
       ];
       const presentation = createPresentationTracks(
         root,
@@ -122,20 +130,378 @@ function createSvgMotionRuntime(options, policy) {
     }
   };
 }
+function createTooltipMotionController(options, policy, context) {
+  const view = context.container.ownerDocument.defaultView;
+  let presenceAnimation;
+  let exiting = false;
+  let movementAnimation;
+  let movementFrame;
+  let springMovement;
+  const prefersReducedMotion = () => policy.respectReducedMotion && Boolean(view?.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  const transition = (override) => {
+    if (override === false || prefersReducedMotion()) return void 0;
+    const inherited = override ?? context.transition();
+    if (inherited === false) return void 0;
+    return resolveTransition(
+      inherited,
+      defaultDuration,
+      void 0,
+      options.transition
+    );
+  };
+  const now = () => view?.performance.now() ?? Date.now();
+  const stopMovement = (element) => {
+    if (movementFrame !== void 0) {
+      view?.cancelAnimationFrame?.(movementFrame);
+      movementFrame = void 0;
+    }
+    movementAnimation?.cancel();
+    movementAnimation = void 0;
+    springMovement = void 0;
+    element?.style.removeProperty("translate");
+  };
+  const sampleSpringMovement = (timestamp, element) => {
+    const movement = springMovement;
+    if (!movement) return emptyTooltipMovement;
+    const elapsed = Math.max(0, timestamp - movement.startedAt);
+    const x = movement.spring.sample(elapsed, {
+      from: movement.fromX,
+      to: 0,
+      velocity: movement.velocityX
+    });
+    const y = movement.spring.sample(elapsed, {
+      from: movement.fromY,
+      to: 0,
+      velocity: movement.velocityY
+    });
+    const snapshot = {
+      x: x.value,
+      y: y.value,
+      velocityX: x.velocity,
+      velocityY: y.velocity
+    };
+    element.style.translate = `${snapshot.x}px ${snapshot.y}px`;
+    if (x.done && y.done) {
+      springMovement = void 0;
+      element.style.removeProperty("translate");
+      return emptyTooltipMovement;
+    }
+    return snapshot;
+  };
+  const sampleSpringFrame = (timestamp, element) => {
+    movementFrame = void 0;
+    sampleSpringMovement(timestamp, element);
+    if (!springMovement) return;
+    movementFrame = view?.requestAnimationFrame((nextTimestamp) => {
+      sampleSpringFrame(nextTimestamp, element);
+    });
+  };
+  const captureMovement = (element) => {
+    let snapshot;
+    if (springMovement) {
+      snapshot = sampleSpringMovement(now(), element);
+    } else if (movementAnimation) {
+      snapshot = {
+        ...readTooltipTranslate(element),
+        velocityX: 0,
+        velocityY: 0
+      };
+    } else {
+      snapshot = emptyTooltipMovement;
+    }
+    stopMovement(element);
+    return snapshot;
+  };
+  const animateMovement = (element, resolved, movement) => {
+    const { x, y, velocityX, velocityY } = movement;
+    if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) {
+      element.style.removeProperty("translate");
+      return;
+    }
+    if (resolved.type === "tween") {
+      element.style.translate = `${x}px ${y}px`;
+      if (typeof element.animate !== "function") {
+        element.style.removeProperty("translate");
+        return;
+      }
+      const sampled = tooltipMotionSamples(resolved);
+      const animation = element.animate(
+        sampled.values.map((progress, index) => ({
+          offset: sampled.offsets[index],
+          translate: `${interpolate(x, 0, progress)}px ${interpolate(y, 0, progress)}px`
+        })),
+        {
+          duration: sampled.duration,
+          easing: "linear",
+          fill: "both"
+        }
+      );
+      movementAnimation = animation;
+      animation.onfinish = () => {
+        if (movementAnimation !== animation) return;
+        element.style.removeProperty("translate");
+        movementAnimation = void 0;
+        animation.cancel();
+      };
+      return;
+    }
+    if (!view?.requestAnimationFrame) {
+      element.style.removeProperty("translate");
+      return;
+    }
+    springMovement = {
+      spring: resolved.spring,
+      startedAt: now(),
+      fromX: x,
+      fromY: y,
+      velocityX,
+      velocityY
+    };
+    element.style.translate = `${x}px ${y}px`;
+    movementFrame = view.requestAnimationFrame((timestamp) => {
+      sampleSpringFrame(timestamp, element);
+    });
+  };
+  const animatePresence = (element, resolved, from, to) => {
+    if (typeof element.animate !== "function") return void 0;
+    const sampled = tooltipMotionSamples(resolved);
+    return element.animate(
+      sampled.values.map((progress, index) => ({
+        offset: sampled.offsets[index],
+        opacity: interpolate(from.opacity, to.opacity, progress),
+        transform: `scale(${interpolate(from.scale, to.scale, progress)})`
+      })),
+      {
+        duration: sampled.duration,
+        easing: "linear",
+        fill: "both"
+      }
+    );
+  };
+  return {
+    beforePaint(element) {
+      const wasHidden = element.hasAttribute("hidden");
+      const resumingExit = exiting;
+      const previousLeft = finiteStyleNumber(element.style.left);
+      const previousTop = finiteStyleNumber(element.style.top);
+      const movement = captureMovement(element);
+      const presence = resumingExit ? readTooltipPresenceState(element) : void 0;
+      if (resumingExit) {
+        presenceAnimation?.cancel();
+        presenceAnimation = void 0;
+        exiting = false;
+      }
+      return {
+        wasHidden,
+        showPresence: wasHidden || resumingExit,
+        previousLeft,
+        previousTop,
+        movementX: movement.x,
+        movementY: movement.y,
+        velocityX: movement.velocityX,
+        velocityY: movement.velocityY,
+        presence
+      };
+    },
+    afterPaint(element, snapshot, override) {
+      const resolved = transition(override);
+      if (!resolved) {
+        stopMovement(element);
+        presenceAnimation?.cancel();
+        presenceAnimation = void 0;
+        exiting = false;
+        element.style.removeProperty("opacity");
+        element.style.removeProperty("transform");
+        return;
+      }
+      const nextLeft = finiteStyleNumber(element.style.left);
+      const nextTop = finiteStyleNumber(element.style.top);
+      animateMovement(element, resolved, {
+        x: snapshot.wasHidden || snapshot.previousLeft === void 0 || nextLeft === void 0 ? 0 : snapshot.previousLeft + snapshot.movementX - nextLeft,
+        y: snapshot.wasHidden || snapshot.previousTop === void 0 || nextTop === void 0 ? 0 : snapshot.previousTop + snapshot.movementY - nextTop,
+        velocityX: snapshot.velocityX,
+        velocityY: snapshot.velocityY
+      });
+      if (!snapshot.showPresence) return;
+      presenceAnimation?.cancel();
+      exiting = false;
+      const animation = animatePresence(
+        element,
+        resolved,
+        snapshot.presence ?? { opacity: 0, scale: 0.96 },
+        { opacity: 1, scale: 1 }
+      );
+      presenceAnimation = animation;
+      if (!animation) {
+        exiting = false;
+        element.style.removeProperty("opacity");
+        element.style.removeProperty("transform");
+        return;
+      }
+      animation.onfinish = () => {
+        if (presenceAnimation !== animation) return;
+        element.style.removeProperty("opacity");
+        element.style.removeProperty("transform");
+        presenceAnimation = void 0;
+        exiting = false;
+        animation.cancel();
+      };
+    },
+    hide(element, override, complete) {
+      const resolved = transition(override);
+      if (!resolved) {
+        stopMovement(element);
+        presenceAnimation?.cancel();
+        presenceAnimation = void 0;
+        exiting = false;
+        element.style.removeProperty("opacity");
+        element.style.removeProperty("transform");
+        return false;
+      }
+      if (exiting) return true;
+      const from = readTooltipPresenceState(element);
+      presenceAnimation?.cancel();
+      exiting = true;
+      const animation = animatePresence(element, resolved, from, {
+        opacity: 0,
+        scale: 0.96
+      });
+      presenceAnimation = animation;
+      if (!animation) {
+        exiting = false;
+        stopMovement(element);
+        return false;
+      }
+      animation.onfinish = () => {
+        if (presenceAnimation !== animation) return;
+        element.style.removeProperty("opacity");
+        element.style.removeProperty("transform");
+        presenceAnimation = void 0;
+        exiting = false;
+        stopMovement(element);
+        animation.cancel();
+        complete();
+      };
+      return true;
+    },
+    destroy(element) {
+      presenceAnimation?.cancel();
+      presenceAnimation = void 0;
+      exiting = false;
+      stopMovement(element);
+      element?.style.removeProperty("opacity");
+      element?.style.removeProperty("transform");
+    }
+  };
+}
+const emptyTooltipMovement = {
+  x: 0,
+  y: 0,
+  velocityX: 0,
+  velocityY: 0
+};
+function tooltipMotionSamples(transition) {
+  if (transition.type === "tween") {
+    const offsets2 = Array.from({ length: 31 }, (_, index) => index / 30);
+    return {
+      duration: transition.duration,
+      offsets: offsets2,
+      values: offsets2.map(transition.easing)
+    };
+  }
+  const offsets = [];
+  const values = [];
+  let duration = 0;
+  for (let elapsed = 0; elapsed <= 2e3; elapsed += 16) {
+    const sample = transition.spring.sample(elapsed);
+    duration = elapsed;
+    offsets.push(elapsed);
+    values.push(sample.value);
+    if (sample.done && elapsed > 0) break;
+  }
+  if (duration === 0) {
+    return { duration: 0, offsets: [0, 1], values: [0, 1] };
+  }
+  offsets[offsets.length - 1] = duration;
+  values[values.length - 1] = 1;
+  return {
+    duration,
+    offsets: offsets.map((elapsed) => elapsed / duration),
+    values
+  };
+}
+function interpolate(from, to, progress) {
+  return from + (to - from) * progress;
+}
+function finiteStyleNumber(value) {
+  const number = Number.parseFloat(value);
+  return Number.isFinite(number) ? number : void 0;
+}
+function readTooltipPresenceState(element) {
+  const style = element.ownerDocument.defaultView?.getComputedStyle(element);
+  return {
+    opacity: finiteStyleNumber(style?.opacity ?? "") ?? 1,
+    scale: readTransformScale(style?.transform ?? "")
+  };
+}
+function readTooltipTranslate(element) {
+  const style = element.ownerDocument.defaultView?.getComputedStyle(element);
+  const value = style?.translate || element.style.translate;
+  if (!value || value === "none") return { x: 0, y: 0 };
+  const values = value.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi)?.map(Number);
+  return {
+    x: values?.[0] ?? 0,
+    y: values?.[1] ?? 0
+  };
+}
+function readTransformScale(value) {
+  if (!value || value === "none") return 1;
+  const values = value.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi)?.map(Number);
+  if (!values?.length) return 1;
+  if (value.startsWith("matrix3d(")) {
+    return Math.hypot(values[0] ?? 1, values[1] ?? 0, values[2] ?? 0);
+  }
+  if (value.startsWith("matrix(")) {
+    return Math.hypot(values[0] ?? 1, values[1] ?? 0);
+  }
+  return value.startsWith("scale(") ? values[0] ?? 1 : 1;
+}
 function parseSvgFragment(current, markup) {
   const template = current.ownerDocument.createElement("template");
   template.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`;
   return template.content.firstElementChild?.firstElementChild ?? void 0;
 }
 function motion(options = {}) {
-  return createMotionSvgChartRenderer(
-    createSvgMotionDriver(options),
-    renderChartSvgWithResources
-  );
+  const capabilityDriver = createSvgMotionDriver(options);
+  const capabilities = {
+    tooltipMotion: {
+      protocol: 1,
+      createController: capabilityDriver.createTooltip
+    }
+  };
+  const renderer = {
+    id: `svg:${capabilityDriver.id}`,
+    capabilities,
+    prerender: renderChartSvgWithResources,
+    mount(container, requestRender) {
+      return createMotionSvgChartRenderer(
+        createSvgMotionDriver(options),
+        renderChartSvgWithResources,
+        renderer
+      ).mount(container, requestRender);
+    }
+  };
+  return renderer;
 }
-function createMotionSvgChartRenderer(motion2, renderSvg = renderChartSvgWithResources) {
+function createMotionSvgChartRenderer(motion2, renderSvg = renderChartSvgWithResources, ownerRenderer) {
   const renderer = {
     id: `svg:${motion2.id}`,
+    capabilities: {
+      tooltipMotion: {
+        protocol: 1,
+        createController: motion2.createTooltip
+      }
+    },
     prerender: renderSvg,
     mount(container) {
       const adoptedRoot = container.firstElementChild?.matches("svg.ts-chart") ?? false;
@@ -151,6 +517,7 @@ function createMotionSvgChartRenderer(motion2, renderSvg = renderChartSvgWithRes
       let stateTransition;
       let stateTransitions;
       let stateScene;
+      let rendering = 0;
       let dataMotionRevision = 0;
       let dataMotionActive = false;
       let stateFlushQueued = false;
@@ -168,7 +535,12 @@ function createMotionSvgChartRenderer(motion2, renderSvg = renderChartSvgWithRes
       };
       const publishPresentationPoints = (points) => {
         presentationPoints = points;
-        for (const listener of presentationListeners) listener(points);
+        if (rendering) return;
+        const revision = dataMotionRevision;
+        for (const listener of presentationListeners) {
+          if (revision !== dataMotionRevision) break;
+          listener(points);
+        }
       };
       const queuePendingStateFocus = () => {
         if (stateFlushQueued || !pendingStateFocus) return;
@@ -178,7 +550,17 @@ function createMotionSvgChartRenderer(motion2, renderSvg = renderChartSvgWithRes
           if (destroyed || dataMotionActive || !pendingStateFocus) return;
           const pending = pendingStateFocus;
           pendingStateFocus = void 0;
-          applyStateFocus(pending.focus, pending.pointer, pending.cursor);
+          applyStateFocus(
+            pending.focus,
+            pending.pointer,
+            pending.cursor,
+            scene ? resolveMarkStateScene(
+              scene,
+              pending.focus,
+              pending.pointer,
+              pending.stateFocus
+            ) : void 0
+          );
         });
       };
       const applyStateFocus = (focus, pointer, cursor, resolved = scene ? resolveMarkStateScene(scene, focus, pointer) : void 0) => {
@@ -212,10 +594,10 @@ function createMotionSvgChartRenderer(motion2, renderSvg = renderChartSvgWithRes
             markTransitions
           });
           restoreSvgFocusGuideLayers(svgElement(), focusGuideLayers);
-          stateScene = focus && presented.scene !== scene ? presented.scene : void 0;
+          stateScene = presented.scene !== scene ? presented.scene : void 0;
         }
-        stateTransition = focus ? resolved.transition ?? previousTransition : void 0;
-        stateTransitions = focus ? resolved.transitions ?? previousTransitions : void 0;
+        stateTransition = resolved.scene !== scene ? resolved.transition ?? previousTransition : void 0;
+        stateTransitions = resolved.scene !== scene ? resolved.transitions ?? previousTransitions : void 0;
         paintMotionSvgFocus(svgElement(), presented.scene, focus);
         cancelFocusAnimation = paintMotionSvgFocusGuides({
           container,
@@ -230,86 +612,99 @@ function createMotionSvgChartRenderer(motion2, renderSvg = renderChartSvgWithRes
         });
         return presented.scene;
       };
+      function renderScene(nextScene, options) {
+        const previousScene = scene;
+        const initial = previousScene === void 0;
+        const resized = Boolean(
+          previousScene && (previousScene.width !== nextScene.width || previousScene.height !== nextScene.height)
+        );
+        const reduced = motion2.respectReducedMotion && (container.ownerDocument.defaultView?.matchMedia?.(
+          "(prefers-reduced-motion: reduce)"
+        ).matches ?? false);
+        const animate = !reduced && (initial ? motion2.initial && (!adoptedRoot || motion2.initial === "always") : motion2.resize || !resized);
+        const viewportMoved = Boolean(
+          previousScene && viewportTranslationChanged(previousScene, nextScene)
+        );
+        const markup = renderSvg(nextScene, options);
+        cancelAnimation(animate && !viewportMoved);
+        const previousPresentation = presentationPoints ?? previousScene?.points ?? [];
+        cancelFocusAnimation();
+        cancelFocusAnimation = () => {
+        };
+        const retainsFocusGuideLayers = Boolean(
+          previousScene?.focusGuides?.length
+        );
+        const focusGuideLayers = retainsFocusGuideLayers ? detachSvgFocusGuideLayers(svgElement()) : {};
+        for (const placement of visibleFocusGuides) {
+          if (!nextScene.focusGuides?.some(
+            (guide) => guide.placement === placement
+          )) {
+            visibleFocusGuides.delete(placement);
+          }
+        }
+        const revision = ++dataMotionRevision;
+        stateScene = void 0;
+        stateTransition = void 0;
+        scene = nextScene;
+        renderOptions = options;
+        dataMotionActive = animate && !viewportMoved;
+        pendingStateFocus = dataMotionActive ? desiredStateFocus : void 0;
+        if (animate && !viewportMoved) {
+          if (initial) reconcileChartSvg(container, markup);
+          const cancel = motion2.animateSvg({
+            container,
+            scene: nextScene,
+            previousScene,
+            presentationPoints: previousPresentation,
+            markup,
+            phase: initial ? "initial" : "update",
+            setPresentationPoints(points) {
+              if (revision !== dataMotionRevision) return;
+              publishPresentationPoints(
+                points
+              );
+              if (points === nextScene.points && revision === dataMotionRevision) {
+                dataMotionActive = false;
+                queuePendingStateFocus();
+              }
+            }
+          });
+          if (revision === dataMotionRevision) cancelAnimation = cancel;
+          else cancel();
+        } else {
+          reconcileChartSvg(container, markup);
+          publishPresentationPoints(nextScene.points);
+          dataMotionActive = false;
+        }
+        if (retainsFocusGuideLayers) {
+          restoreSvgFocusGuideLayers(
+            svgElement(),
+            focusGuideLayers,
+            (placement) => scene?.focusGuides?.some(
+              (guide) => guide.placement === placement
+            ) === true
+          );
+        }
+        if (revision !== dataMotionRevision) return;
+        scene = nextScene;
+        stateScene = void 0;
+        renderOptions = options;
+        stateTransition = void 0;
+        stateTransitions = void 0;
+      }
       const surface = {
-        renderer,
+        renderer: ownerRenderer ?? renderer,
         get element() {
           return svgElement();
         },
         render(nextScene, options) {
-          const previousScene = scene;
-          const initial = previousScene === void 0;
-          const resized = Boolean(
-            previousScene && (previousScene.width !== nextScene.width || previousScene.height !== nextScene.height)
-          );
-          const reduced = motion2.respectReducedMotion && (container.ownerDocument.defaultView?.matchMedia?.(
-            "(prefers-reduced-motion: reduce)"
-          ).matches ?? false);
-          const animate = !reduced && (initial ? motion2.initial && !adoptedRoot : motion2.resize || !resized);
-          const viewportMoved = Boolean(
-            previousScene && viewportTranslationChanged(previousScene, nextScene)
-          );
-          const markup = renderSvg(nextScene, options);
-          cancelAnimation();
-          const previousPresentation = presentationPoints ?? previousScene?.points ?? [];
-          cancelFocusAnimation();
-          cancelFocusAnimation = () => {
-          };
-          const retainsFocusGuideLayers = Boolean(
-            previousScene?.focusGuides?.length
-          );
-          const focusGuideLayers = retainsFocusGuideLayers ? detachSvgFocusGuideLayers(svgElement()) : {};
-          for (const placement of visibleFocusGuides) {
-            if (!nextScene.focusGuides?.some(
-              (guide) => guide.placement === placement
-            )) {
-              visibleFocusGuides.delete(placement);
-            }
+          rendering += 1;
+          try {
+            renderScene(nextScene, options);
+          } finally {
+            rendering -= 1;
           }
-          const revision = ++dataMotionRevision;
-          stateScene = void 0;
-          stateTransition = void 0;
-          scene = nextScene;
-          renderOptions = options;
-          dataMotionActive = animate && !viewportMoved;
-          pendingStateFocus = dataMotionActive ? desiredStateFocus : void 0;
-          if (animate && !viewportMoved) {
-            if (initial) reconcileChartSvg(container, markup);
-            cancelAnimation = motion2.animateSvg({
-              container,
-              scene: nextScene,
-              previousScene,
-              presentationPoints: previousPresentation,
-              markup,
-              phase: initial ? "initial" : "update",
-              setPresentationPoints(points) {
-                publishPresentationPoints(
-                  points
-                );
-                if (revision === dataMotionRevision && points === nextScene.points) {
-                  dataMotionActive = false;
-                  queuePendingStateFocus();
-                }
-              }
-            });
-          } else {
-            reconcileChartSvg(container, markup);
-            publishPresentationPoints(nextScene.points);
-            dataMotionActive = false;
-          }
-          if (retainsFocusGuideLayers) {
-            restoreSvgFocusGuideLayers(
-              svgElement(),
-              focusGuideLayers,
-              (placement) => nextScene.focusGuides?.some(
-                (guide) => guide.placement === placement
-              ) === true
-            );
-          }
-          scene = nextScene;
-          stateScene = void 0;
-          renderOptions = options;
-          stateTransition = void 0;
-          stateTransitions = void 0;
+          if (presentationPoints) publishPresentationPoints(presentationPoints);
         },
         clientToScene(currentScene, clientX, clientY) {
           return svgClientToScene(svgElement(), currentScene, clientX, clientY);
@@ -324,14 +719,21 @@ function createMotionSvgChartRenderer(motion2, renderSvg = renderChartSvgWithRes
           presentationListeners.add(listener);
           return () => presentationListeners.delete(listener);
         },
-        paintFocus(focus, pointer, cursor) {
+        supportsStateFocus: true,
+        paintFocus(focus, pointer, cursor, options) {
           if (!scene || !renderOptions) return;
           desiredStateFocus = {
             focus,
             pointer: pointer ?? null,
-            cursor: cursor ?? null
+            cursor: cursor ?? null,
+            stateFocus: options?.stateFocus === void 0 ? focus : options.stateFocus
           };
-          const resolved = resolveMarkStateScene(scene, focus, pointer);
+          const resolved = resolveMarkStateScene(
+            scene,
+            focus,
+            pointer,
+            options?.stateFocus
+          );
           if (dataMotionActive) {
             pendingStateFocus = desiredStateFocus;
             paintMotionSvgFocus(svgElement(), resolved.scene, focus);
@@ -391,11 +793,12 @@ function paintMotionSvgFocus(svg, scene, focus) {
       focus && visible.size ? "visible" : "hidden"
     );
     element.querySelectorAll("[data-ts-key]").forEach((child) => {
+      if (child.localName === "defs") return;
       const key = child.dataset.tsKey;
-      child.setAttribute(
-        "visibility",
-        key && visible.has(key) ? "visible" : "hidden"
-      );
+      const visibility = key && visible.has(key) ? "visible" : "hidden";
+      if (child.getAttribute("visibility") !== visibility) {
+        child.setAttribute("visibility", visibility);
+      }
     });
   });
 }
@@ -464,19 +867,18 @@ function createBarTracks(root, scene, points, timingFor, runtime) {
   const tracks = [];
   groups.forEach((group, seriesIndex) => {
     const horizontal = group.classList.contains("ts-chart__bar-x");
-    const rectangles = [...group.children].filter(
-      (element) => element.localName === "rect"
-    );
+    const shapes = barShapeElements(group);
     const seriesKey = group.getAttribute("data-ts-key") ?? `series:${seriesIndex}`;
-    rectangles.forEach((rectangle, datumIndex) => {
-      const key = rectangle.getAttribute("data-ts-key") ?? `${seriesKey}:${datumIndex}`;
+    shapes.forEach((shape, datumIndex) => {
+      const key = shape.getAttribute("data-ts-key") ?? `${seriesKey}:${datumIndex}`;
       const point = points.get(key);
-      const targetX = numberAttribute(rectangle, "x");
-      const targetY = numberAttribute(rectangle, "y");
-      const targetWidth = numberAttribute(rectangle, "width");
-      const targetHeight = numberAttribute(rectangle, "height");
+      const geometry = barShapeGeometry(shape, scene);
+      if (!geometry) return;
+      const { x: targetX, y: targetY } = geometry;
+      const { width: targetWidth, height: targetHeight } = geometry;
       const baseline = resolveBarBaseline(
         scene,
+        key,
         point,
         horizontal,
         horizontal ? targetX : targetY + targetHeight
@@ -489,27 +891,44 @@ function createBarTracks(root, scene, points, timingFor, runtime) {
         seriesKey,
         seriesIndex,
         datumIndex,
-        datumCount: rectangles.length,
+        datumCount: shapes.length,
         datum: point?.datum,
         point
       });
-      rectangle.dataset.tsMotionRole = "bar";
+      shape.dataset.tsMotionRole = "bar";
+      if (shape.localName === "path" && geometry.cornerRadii) {
+        const to2 = barPathGeometryValues(geometry);
+        const from2 = barPathEntranceValues(to2, horizontal, baseline);
+        const states2 = elementValueStates(runtime, shape, "bar-geometry", from2);
+        const apply2 = (values) => {
+          applyBarPathGeometry(shape, values);
+        };
+        const finish2 = () => {
+          finishBarShapeGeometry(shape, geometry);
+          delete shape.dataset.tsMotionRole;
+        };
+        apply2(from2);
+        tracks.push({
+          ...timing,
+          values: bindMotionValues(states2, from2, to2),
+          apply: apply2,
+          finish: finish2,
+          cancel: () => delete shape.dataset.tsMotionRole
+        });
+        return;
+      }
       const names = horizontal ? ["x", "width"] : ["y", "height"];
       const from = [baseline, 0];
       const to = horizontal ? [targetX, targetWidth] : [targetY, targetHeight];
       const states = names.flatMap(
-        (name, index) => elementValueStates(runtime, rectangle, name, [from[index] ?? 0])
+        (name, index) => elementValueStates(runtime, shape, name, [from[index] ?? 0])
       );
       const apply = (values) => {
-        rectangle.setAttribute(names[0], formatNumber(values[0] ?? 0));
-        rectangle.setAttribute(names[1], formatNumber(values[1] ?? 0));
+        applyBarShapeGeometry(shape, geometry, horizontal, values);
       };
       const finish = () => {
-        rectangle.setAttribute("x", formatNumber(targetX));
-        rectangle.setAttribute("y", formatNumber(targetY));
-        rectangle.setAttribute("width", formatNumber(targetWidth));
-        rectangle.setAttribute("height", formatNumber(targetHeight));
-        delete rectangle.dataset.tsMotionRole;
+        finishBarShapeGeometry(shape, geometry);
+        delete shape.dataset.tsMotionRole;
       };
       apply(from);
       tracks.push({
@@ -517,19 +936,199 @@ function createBarTracks(root, scene, points, timingFor, runtime) {
         values: bindMotionValues(states, from, to),
         apply,
         finish,
-        cancel: () => delete rectangle.dataset.tsMotionRole
+        cancel: () => delete shape.dataset.tsMotionRole
       });
     });
   });
   return tracks;
 }
-function createLineTracks(root, scene, timingFor) {
-  const groups = [...root.querySelectorAll("g.ts-chart__line")];
+function barPathGeometryValues(geometry) {
+  const [topLeft, topRight, bottomRight, bottomLeft] = resolveRectCornerRadii(
+    geometry.cornerRadii,
+    geometry.width,
+    geometry.height
+  );
+  return [
+    geometry.x,
+    geometry.y,
+    geometry.width,
+    geometry.height,
+    topLeft,
+    topRight,
+    bottomRight,
+    bottomLeft
+  ];
+}
+function barPathEntranceValues(target, horizontal, baseline) {
+  const values = [...target];
+  if (horizontal) {
+    values[0] = baseline;
+    values[2] = 0;
+  } else {
+    values[1] = baseline;
+    values[3] = 0;
+  }
+  return values;
+}
+function applyBarPathGeometry(element, values) {
+  const cornerRadii = [
+    values[4] ?? 0,
+    values[5] ?? 0,
+    values[6] ?? 0,
+    values[7] ?? 0
+  ];
+  element.setAttribute(
+    "d",
+    rectCornerRadiiPath(
+      values[0] ?? 0,
+      values[1] ?? 0,
+      values[2] ?? 0,
+      values[3] ?? 0,
+      cornerRadii
+    )
+  );
+}
+function barShapeElements(group) {
+  return [...group.children].filter(isBarShapeElement);
+}
+function isBarShapeElement(element) {
+  return element.localName === "rect" || element.localName === "path";
+}
+function barShapeGeometry(element, scene) {
+  if (element.localName === "rect") {
+    return {
+      x: numberAttribute(element, "x"),
+      y: numberAttribute(element, "y"),
+      width: numberAttribute(element, "width"),
+      height: numberAttribute(element, "height")
+    };
+  }
+  const key = element.getAttribute("data-ts-key");
+  const node = key ? sceneNodeContext(scene, key)?.node : void 0;
+  if (node?.kind === "rect" && node.cornerRadii) {
+    return {
+      x: node.x,
+      y: node.y,
+      width: node.width,
+      height: node.height,
+      cornerRadii: node.cornerRadii
+    };
+  }
+  return void 0;
+}
+function applyBarShapeGeometry(element, geometry, horizontal, values) {
+  const next = {
+    ...geometry,
+    ...horizontal ? { x: values[0] ?? geometry.x, width: values[1] ?? geometry.width } : { y: values[0] ?? geometry.y, height: values[1] ?? geometry.height }
+  };
+  if (element.localName === "path" && next.cornerRadii) {
+    element.setAttribute(
+      "d",
+      rectCornerRadiiPath(
+        next.x,
+        next.y,
+        next.width,
+        next.height,
+        next.cornerRadii
+      )
+    );
+    return;
+  }
+  element.setAttribute("x", formatNumber(next.x));
+  element.setAttribute("y", formatNumber(next.y));
+  element.setAttribute("width", formatNumber(next.width));
+  element.setAttribute("height", formatNumber(next.height));
+}
+function finishBarShapeGeometry(element, geometry) {
+  if (element.localName === "path" && geometry.cornerRadii) {
+    element.setAttribute(
+      "d",
+      rectCornerRadiiPath(
+        geometry.x,
+        geometry.y,
+        geometry.width,
+        geometry.height,
+        geometry.cornerRadii
+      )
+    );
+    return;
+  }
+  element.setAttribute("x", formatNumber(geometry.x));
+  element.setAttribute("y", formatNumber(geometry.y));
+  element.setAttribute("width", formatNumber(geometry.width));
+  element.setAttribute("height", formatNumber(geometry.height));
+}
+const pathEntranceTransforms = /* @__PURE__ */ new WeakMap();
+function withPathEntranceTransform(base, entrance) {
+  return base ? `${base} ${entrance}` : entrance;
+}
+function createPathEntranceTracks(root, scene, timingFor, radial) {
+  const groups = [
+    ...root.querySelectorAll(
+      radial ? "g.ts-chart__radial-line, g.ts-chart__radial-area, g.ts-chart__radial-dot" : "g.ts-chart__line:not(.ts-chart__radial-line), g.ts-chart__area:not(.ts-chart__radial-area)"
+    )
+  ];
   return groups.map((group, seriesIndex) => {
-    const seriesKey = group.getAttribute("data-ts-key") ?? `line:${seriesIndex}`;
+    const role = group.classList.contains(
+      radial ? "ts-chart__radial-area" : "ts-chart__area"
+    ) ? "area" : radial && group.classList.contains("ts-chart__radial-dot") ? "dot" : "line";
+    const seriesKey = group.getAttribute("data-ts-key") ?? `${role}:${seriesIndex}`;
     const timing = timingFor({
       phase: "enter",
-      role: "line",
+      role,
+      key: seriesKey,
+      markId: motionMarkId(scene, seriesKey),
+      seriesKey,
+      seriesIndex,
+      datumIndex: 0,
+      datumCount: 1,
+      datum: void 0,
+      point: void 0
+    });
+    const horizontal = !radial && scenePathAffinity(scene, seriesKey) === "y";
+    const baseline = radial ? 0 : resolvePathBaseline(scene, horizontal);
+    const previousTransform = group.getAttribute("transform");
+    group.dataset.tsMotionRole = role;
+    const apply = (values) => {
+      const progress = values[0] ?? 0;
+      const transform = radial ? `scale(${formatNumber(progress)})` : horizontal ? `matrix(${formatNumber(progress)} 0 0 1 ${formatNumber(baseline * (1 - progress))} 0)` : `matrix(1 0 0 ${formatNumber(progress)} 0 ${formatNumber(baseline * (1 - progress))})`;
+      group.setAttribute(
+        "transform",
+        withPathEntranceTransform(previousTransform, transform)
+      );
+    };
+    const cleanup = () => {
+      if (previousTransform === null) group.removeAttribute("transform");
+      else group.setAttribute("transform", previousTransform);
+      delete group.dataset.tsMotionRole;
+    };
+    apply([0]);
+    return {
+      ...timing,
+      values: bindMotionValues(void 0, [0], [1]),
+      apply,
+      finish: cleanup,
+      cancel(preservePathEntrance) {
+        if (preservePathEntrance) {
+          pathEntranceTransforms.set(
+            group,
+            radial ? "scale(1)" : "matrix(1 0 0 1 0 0)"
+          );
+        } else cleanup();
+      }
+    };
+  });
+}
+function createArcTracks(root, scene, timingFor) {
+  const groups = [...root.querySelectorAll("g.ts-chart__arc")];
+  return groups.flatMap((group, seriesIndex) => {
+    const seriesKey = group.getAttribute("data-ts-key") ?? `arc:${seriesIndex}`;
+    const geometry = sceneArcGeometry(scene, seriesKey);
+    if (!geometry) return [];
+    const role = group.classList.contains("ts-chart__bar") ? "bar" : "arc";
+    const timing = timingFor({
+      phase: "enter",
+      role,
       key: seriesKey,
       markId: motionMarkId(scene, seriesKey),
       seriesKey,
@@ -541,51 +1140,146 @@ function createLineTracks(root, scene, timingFor) {
     });
     const document = root.ownerDocument;
     let definitions = root.querySelector("defs");
-    let ownsDefinitions = false;
     if (!definitions) {
       definitions = document.createElementNS(
         "http://www.w3.org/2000/svg",
         "defs"
       );
+      definitions.dataset.tsMotionDefs = "";
       root.prepend(definitions);
-      ownsDefinitions = true;
     }
     const clip = document.createElementNS(
       "http://www.w3.org/2000/svg",
       "clipPath"
     );
-    const rectangle = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "rect"
-    );
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     const id = `ts-chart-motion-clip-${++clipId}`;
     clip.id = id;
-    rectangle.setAttribute("x", formatNumber(scene.chart.x));
-    rectangle.setAttribute("y", formatNumber(scene.chart.y));
-    rectangle.setAttribute("width", "0");
-    rectangle.setAttribute("height", formatNumber(scene.chart.height));
-    clip.append(rectangle);
+    clip.append(path);
     definitions.append(clip);
     const previousClip = group.getAttribute("clip-path");
     group.setAttribute("clip-path", `url(#${id})`);
-    group.dataset.tsMotionRole = "line";
+    group.dataset.tsMotionRole = role;
+    const apply = (values) => {
+      const progress = Math.max(0, Math.min(1, values[0] ?? 0));
+      path.setAttribute(
+        "d",
+        radialSweepClipPath(
+          geometry.startAngle,
+          geometry.sweep * progress,
+          geometry.radius
+        )
+      );
+    };
     const cleanup = () => {
       if (previousClip === null) group.removeAttribute("clip-path");
       else group.setAttribute("clip-path", previousClip);
       delete group.dataset.tsMotionRole;
       clip.remove();
-      if (ownsDefinitions && !definitions?.children.length) definitions.remove();
+      if (definitions?.dataset.tsMotionDefs !== void 0 && !definitions.children.length) {
+        definitions.remove();
+      }
     };
-    return {
-      ...timing,
-      values: bindMotionValues(void 0, [0], [scene.chart.width]),
-      apply(values) {
-        rectangle.setAttribute("width", formatNumber(values[0] ?? 0));
-      },
-      finish: cleanup,
-      cancel: cleanup
-    };
+    apply([0]);
+    return [
+      {
+        ...timing,
+        values: bindMotionValues(void 0, [0], [1]),
+        apply,
+        finish: cleanup,
+        cancel: cleanup
+      }
+    ];
   });
+}
+function resolvePathBaseline(scene, horizontal) {
+  const chartStart = horizontal ? scene.chart.x : scene.chart.y;
+  const chartSize = horizontal ? scene.chart.width : scene.chart.height;
+  const fallback = horizontal ? chartStart : chartStart + chartSize;
+  const scale = scene.scales[horizontal ? "x" : "y"];
+  if (!scale) return fallback;
+  const zero = scale.map(0);
+  return Number.isFinite(zero) && zero >= chartStart && zero <= chartStart + chartSize ? zero : fallback;
+}
+function scenePathAffinity(scene, key) {
+  const node = sceneNodeContext(scene, key)?.node;
+  if (!node) return void 0;
+  const visit = (candidate) => {
+    if (candidate.kind === "group") {
+      for (const child of candidate.children) {
+        const affinity = visit(child);
+        if (affinity) return affinity;
+      }
+      return void 0;
+    }
+    return "interaction" in candidate ? candidate.interaction?.affinity : void 0;
+  };
+  return visit(node);
+}
+function sceneArcGeometry(scene, key) {
+  const node = sceneNodeContext(scene, key)?.node;
+  if (!node) return void 0;
+  const pointSets = [];
+  const visit = (candidate) => {
+    if (candidate.kind === "group") {
+      candidate.children.forEach(visit);
+      return;
+    }
+    if (candidate.kind === "area" && candidate.points.length) {
+      pointSets.push(candidate.points);
+    }
+  };
+  visit(node);
+  const firstSet = pointSets.find((points) => points.length > 1);
+  const firstPoint = firstSet?.[0];
+  if (!firstSet || !firstPoint) return void 0;
+  const startAngle = polarPointAngle(firstPoint);
+  let direction = 0;
+  for (let index = 1; index < firstSet.length; index += 1) {
+    const point = firstSet[index];
+    if (!point) continue;
+    const delta = signedAngleDelta(startAngle, polarPointAngle(point));
+    if (Math.abs(delta) > 1e-4) {
+      direction = Math.sign(delta);
+      break;
+    }
+  }
+  if (!direction) return void 0;
+  let sweep = 0;
+  let radius = 0;
+  for (const points of pointSets) {
+    for (const point of points) {
+      const angle = polarPointAngle(point);
+      const distance = direction > 0 ? positiveAngle(angle - startAngle) : positiveAngle(startAngle - angle);
+      sweep = Math.max(sweep, distance);
+      radius = Math.max(radius, Math.hypot(point[0], point[1]));
+    }
+  }
+  const tau = Math.PI * 2;
+  if (sweep > tau - Math.PI / 12) sweep = tau;
+  if (sweep <= 1e-4 || radius <= 0) return void 0;
+  return { startAngle, sweep: sweep * direction, radius: radius + 2 };
+}
+function polarPointAngle(point) {
+  return Math.atan2(point[0], -point[1]);
+}
+function signedAngleDelta(from, to) {
+  const tau = Math.PI * 2;
+  return ((to - from + Math.PI) % tau + tau) % tau - Math.PI;
+}
+function positiveAngle(angle) {
+  const tau = Math.PI * 2;
+  return (angle % tau + tau) % tau;
+}
+function radialSweepClipPath(startAngle, sweep, radius) {
+  if (Math.abs(sweep) <= 1e-6) return "M0 0Z";
+  const steps = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
+  let path = "M0 0";
+  for (let index = 0; index <= steps; index += 1) {
+    const angle = startAngle + sweep * index / steps;
+    path += `L${formatNumber(Math.sin(angle) * radius)} ${formatNumber(-Math.cos(angle) * radius)}`;
+  }
+  return `${path}Z`;
 }
 function reconcileMotionSvg(context, options, timingFor, runtime) {
   const template = context.container.ownerDocument.createElement("template");
@@ -683,7 +1377,7 @@ function createRollingPathPlans(currentRoot, nextRoot, previousScene, scene, tim
   return { elements, points };
 }
 function scenePathSnapshot(scene, key) {
-  const context = findSceneNodeContext(scene.nodes, key);
+  const context = sceneNodeContext(scene, key);
   const node = context?.node;
   if (!node || node.kind !== "polyline" && node.kind !== "area") {
     return void 0;
@@ -691,12 +1385,13 @@ function scenePathSnapshot(scene, key) {
   const interaction = node.interaction;
   const points = interaction && "points" in interaction ? interaction.points ?? [] : [];
   if (!points.length) return void 0;
+  const yScaleId = motionPointScaleId(scene, points[0], "y") ?? "y";
   return {
     kind: node.kind,
     points,
     geometry: node.points,
     chart: scene.chart,
-    yScale: scene.scales.y,
+    yScale: scene.scales[yScaleId],
     viewportTranslate: {
       x: context.translateX,
       y: context.translateY
@@ -705,21 +1400,40 @@ function scenePathSnapshot(scene, key) {
     customPath: node.path !== void 0
   };
 }
-function findSceneNodeContext(nodes, key, translateX = 0, translateY = 0, clipped = false) {
-  for (const node of nodes) {
-    if (node.key === key) return { node, translateX, translateY, clipped };
-    if (node.kind === "group") {
-      const nested = findSceneNodeContext(
-        node.children,
-        key,
-        translateX + (node.translateX ?? 0),
-        translateY + (node.translateY ?? 0),
-        clipped || node.clip !== void 0
-      );
-      if (nested) return nested;
+function motionPointScaleId(scene, point, channel) {
+  if (!point) return void 0;
+  const initialized = motionSceneSource(scene)?.[1];
+  const mark = initialized?.filter(
+    (candidate) => point.markId === candidate.id || point.markId.startsWith(`${candidate.id}:`)
+  ).sort((left, right) => right.id.length - left.id.length)[0];
+  return mark?.channels[channel]?.scale;
+}
+const sceneNodeContextsCache = /* @__PURE__ */ new WeakMap();
+function sceneNodeContexts(scene) {
+  const cached = sceneNodeContextsCache.get(scene);
+  if (cached) return cached;
+  const contexts = /* @__PURE__ */ new Map();
+  const visit = (nodes, translateX = 0, translateY = 0, clipped = false) => {
+    for (const node of nodes) {
+      if (!contexts.has(node.key)) {
+        contexts.set(node.key, { node, translateX, translateY, clipped });
+      }
+      if (node.kind === "group") {
+        visit(
+          node.children,
+          translateX + (node.translateX ?? 0),
+          translateY + (node.translateY ?? 0),
+          clipped || node.clip !== void 0
+        );
+      }
     }
-  }
-  return void 0;
+  };
+  visit(scene.nodes);
+  sceneNodeContextsCache.set(scene, contexts);
+  return contexts;
+}
+function sceneNodeContext(scene, key) {
+  return sceneNodeContexts(scene).get(key);
 }
 function isRollingPathMotion(path) {
   return typeof path === "object" && path.update === "rolling";
@@ -780,12 +1494,8 @@ const rollingPointGeometryAttributes = /* @__PURE__ */ new Set([
 ]);
 function reconcileMotionElement(current, next, tracks, context) {
   addUpdateTrack(current, next, tracks, context);
-  if (!next.firstElementChild) {
-    if (current.firstElementChild) {
-      for (const child of [...current.children]) {
-        addExitMotionTrack(child, tracks, context);
-      }
-    } else if (current.textContent !== next.textContent) {
+  if (!next.firstElementChild && !current.firstElementChild) {
+    if (current.textContent !== next.textContent) {
       current.textContent = next.textContent;
     }
     return;
@@ -794,14 +1504,28 @@ function reconcileMotionElement(current, next, tracks, context) {
   const nextChildren = [...next.children];
   const currentByIdentity = indexMotionChildren(currentChildren);
   const nextIdentities = motionIdentities(nextChildren);
-  const retained = /* @__PURE__ */ new Set();
-  let cursor = current.firstElementChild;
-  nextChildren.forEach((nextChild, index) => {
-    const matched = currentByIdentity.get(nextIdentities[index]);
+  const unmatched = new Set(currentChildren);
+  if (current.childNodes.length !== currentChildren.length) {
+    for (let child = current.firstChild; child; ) {
+      const following = child.nextSibling;
+      if (child.nodeType !== 1) child.remove();
+      child = following;
+    }
+  }
+  let cursor = current.firstChild;
+  let index = 0;
+  const nextNodes = next.childNodes.length === nextChildren.length ? nextChildren : next.childNodes;
+  for (const nextNode of nextNodes) {
+    if (nextNode.nodeType !== 1) {
+      current.insertBefore(nextNode.cloneNode(true), cursor);
+      continue;
+    }
+    const nextChild = nextNode;
+    const matched = currentByIdentity.get(nextIdentities[index++]);
     let rendered;
     if (matched && matched.namespaceURI === nextChild.namespaceURI && matched.localName === nextChild.localName) {
       rendered = matched;
-      retained.add(matched);
+      unmatched.delete(matched);
       if (rendered !== cursor) current.insertBefore(rendered, cursor);
       reconcileMotionElement(rendered, nextChild, tracks, context);
     } else {
@@ -809,10 +1533,10 @@ function reconcileMotionElement(current, next, tracks, context) {
       current.insertBefore(rendered, cursor);
       addEnterMotionTrack(rendered, tracks, context);
     }
-    cursor = rendered.nextElementSibling;
-  });
-  for (const child of currentChildren) {
-    if (!retained.has(child) && child.parentElement === current) {
+    cursor = rendered.nextSibling;
+  }
+  for (const child of unmatched) {
+    if (child.parentElement === current) {
       addExitMotionTrack(child, tracks, context);
     }
   }
@@ -826,17 +1550,30 @@ function addUpdateTrack(current, next, tracks, context) {
   const rollingSnap = rolling?.outcome.kind === "fallback" && rolling.outcome.fallback === "snap";
   const pointRolling = timingContext?.point ? context.pathPlans.points.get(pointIdentity(timingContext.point)) : void 0;
   const pointRollingSnap = pointRolling?.outcome.kind === "fallback" && pointRolling.outcome.fallback === "snap";
+  const barPath = addBarPathUpdateTrack(
+    current,
+    next,
+    tracks,
+    context,
+    timingContext
+  );
+  const semanticPath = !barPath && addSemanticPathUpdateTrack(current, next, tracks, context, timingContext);
   const nextNames = new Set(next.getAttributeNames());
+  const pathEntrance = pathEntranceTransforms.get(current);
+  if (pathEntrance) nextNames.add("transform");
   for (const name of current.getAttributeNames()) {
-    if (!nextNames.has(name) && !(rollingTransform !== void 0 && name === "transform")) {
-      current.removeAttribute(name);
+    if (!nextNames.has(name) && !((barPath || semanticPath) && name === "data-ts-motion-role") && !(rollingTransform !== void 0 && name === "transform")) {
+      if (name === "opacity") nextNames.add(name);
+      else current.removeAttribute(name);
     }
   }
   const attributes = [];
   for (const name of nextNames) {
     const target = next.getAttribute(name);
     const previous = current.getAttribute(name);
-    if (target === previous) continue;
+    const entrance = name === "transform" && pathEntrance;
+    if (target === previous && !entrance) continue;
+    if ((barPath || semanticPath) && name === "d") continue;
     if (pointRollingSnap && rollingPointGeometryAttributes.has(name) && target !== null) {
       current.setAttribute(name, target);
       continue;
@@ -845,9 +1582,15 @@ function addUpdateTrack(current, next, tracks, context) {
       current.setAttribute(name, target);
       continue;
     }
-    const parsed = previous !== null && target !== null && motionAttributes.has(name) ? parseMotionAttribute(previous, target) : void 0;
+    const parsed = motionAttributes.has(name) && (name === "opacity" || previous !== null && (target !== null || entrance)) ? parseMotionAttribute(
+      previous ?? "1",
+      entrance ? withPathEntranceTransform(target, entrance) : target ?? "1"
+    ) : void 0;
     if (parsed) attributes.push({ name, ...parsed, target });
-    else if (target !== null) current.setAttribute(name, target);
+    else if (entrance || target !== null) {
+      finishMotionAttributes(current, [{ name, target }]);
+      if (entrance) pathEntranceTransforms.delete(current);
+    }
   }
   if (rollingTransform && timingContext && rolling) {
     current.setAttribute("data-ts-motion-role", timingContext.role);
@@ -877,9 +1620,13 @@ function addUpdateTrack(current, next, tracks, context) {
     });
   }
   if (!attributes.length) return;
+  const finish = () => {
+    if (pathEntrance) pathEntranceTransforms.delete(current);
+    finishMotionAttributes(current, attributes);
+  };
   timingContext ??= elementTimingContext(current, "update", context.scene);
   if (!timingContext) {
-    finishMotionAttributes(current, attributes);
+    finish();
     return;
   }
   timing ??= pointRolling?.outcome.kind === "transform" ? pointRolling.timing : context.timingFor(timingContext);
@@ -912,13 +1659,122 @@ function addUpdateTrack(current, next, tracks, context) {
       }
     },
     finish() {
-      finishMotionAttributes(current, attributes);
+      finish();
+      current.removeAttribute("data-ts-motion-role");
+    },
+    cancel(preservePathEntrance) {
+      if (pathEntrance && !preservePathEntrance) {
+        pathEntranceTransforms.delete(current);
+        const transform = attributes.find(({ name }) => name === "transform");
+        if (transform) finishMotionAttributes(current, [transform]);
+      }
+      current.removeAttribute("data-ts-motion-role");
+    }
+  });
+}
+function addBarPathUpdateTrack(current, next, tracks, context, timingContext) {
+  if (current.localName !== "path" || next.localName !== "path" || timingContext?.role !== "bar" || !context.previousScene) {
+    return false;
+  }
+  const key = current.getAttribute("data-ts-key");
+  const targetPath = next.getAttribute("d");
+  if (!key || next.getAttribute("data-ts-key") !== key || !targetPath) {
+    return false;
+  }
+  const previous = sceneNodeContext(context.previousScene, key)?.node;
+  const target = sceneNodeContext(context.scene, key)?.node;
+  if (previous?.kind !== "rect" || !previous.cornerRadii || target?.kind !== "rect" || !target.cornerRadii) {
+    return false;
+  }
+  const previousValues = barPathGeometryValues(previous);
+  const targetValues = barPathGeometryValues(target);
+  const states = elementValueStates(
+    context.runtime,
+    current,
+    "bar-geometry",
+    previousValues
+  );
+  const sourceValues = states.map((state) => state.value);
+  const settledAtTarget = states.every(
+    (state, index) => Math.abs(state.value - (targetValues[index] ?? state.value)) <= 2e-3 && state.velocity === 0
+  );
+  if (current.getAttribute("d") === targetPath && settledAtTarget) return false;
+  current.setAttribute("data-ts-motion-role", timingContext.role);
+  tracks.push({
+    ...context.timingFor(timingContext),
+    values: bindMotionValues(states, sourceValues, targetValues),
+    apply(values) {
+      applyBarPathGeometry(current, values);
+    },
+    finish() {
+      current.setAttribute("d", targetPath);
       current.removeAttribute("data-ts-motion-role");
     },
     cancel() {
       current.removeAttribute("data-ts-motion-role");
     }
   });
+  return true;
+}
+function addSemanticPathUpdateTrack(current, next, tracks, context, timingContext) {
+  if (current.localName !== "path") return false;
+  const key = current.getAttribute("data-ts-key");
+  const targetPath = next.getAttribute("d");
+  if (!key || !targetPath || !context.previousScene) return false;
+  const previous = sceneMotionEntry(context.previousScene, key)?.metadata.path;
+  const target = sceneMotionEntry(context.scene, key)?.metadata.path;
+  const geometry = compatiblePathGeometry(previous, target);
+  if (!geometry) return false;
+  const resolvedContext = timingContext ?? elementTimingContext(current, "update", context.scene);
+  if (!resolvedContext) return false;
+  const sourceValues = livePathGeometryValues(
+    current,
+    geometry.source,
+    context.runtime
+  );
+  current.setAttribute("data-ts-motion-role", resolvedContext.role);
+  tracks.push(
+    semanticPathTrack({
+      element: current,
+      sourceValues,
+      target: geometry.target,
+      targetPath,
+      timing: context.timingFor(resolvedContext),
+      runtime: context.runtime,
+      finish() {
+        current.removeAttribute("data-ts-motion-role");
+      },
+      cancel() {
+        current.removeAttribute("data-ts-motion-role");
+      }
+    })
+  );
+  return true;
+}
+function semanticPathTrack(options) {
+  const states = elementValueStates(
+    options.runtime,
+    options.element,
+    "semantic-path",
+    options.sourceValues
+  );
+  return {
+    ...options.timing,
+    values: bindMotionValues(
+      states,
+      options.sourceValues,
+      options.target.values
+    ),
+    apply(values) {
+      const path = options.target.project(values);
+      if (path) options.element.setAttribute("d", path);
+    },
+    finish() {
+      options.element.setAttribute("d", options.targetPath);
+      options.finish();
+    },
+    cancel: options.cancel
+  };
 }
 function translatedX(transform) {
   if (!transform) return void 0;
@@ -967,18 +1823,49 @@ function addEnterMotionTrack(element, tracks, context) {
       return;
     }
   }
-  if (timingContext.role === "bar" && element.localName === "rect" && !element.closest("[data-ts-focus-retarget]")) {
+  if (timingContext.role === "bar" && isBarShapeElement(element) && !element.closest("[data-ts-focus-retarget]")) {
     const horizontal = Boolean(element.closest("g.ts-chart__bar-x"));
-    const targetX = numberAttribute(element, "x");
-    const targetY = numberAttribute(element, "y");
-    const targetWidth = numberAttribute(element, "width");
-    const targetHeight = numberAttribute(element, "height");
+    const geometry = barShapeGeometry(element, context.scene);
+    if (!geometry) {
+      element.removeAttribute("data-ts-motion-role");
+      return;
+    }
+    const { x: targetX, y: targetY } = geometry;
+    const { width: targetWidth, height: targetHeight } = geometry;
     const baseline = resolveBarBaseline(
       context.scene,
+      timingContext.key,
       timingContext.point,
       horizontal,
       horizontal ? targetX : targetY + targetHeight
     );
+    if (element.localName === "path" && geometry.cornerRadii) {
+      const to2 = barPathGeometryValues(geometry);
+      const from2 = barPathEntranceValues(to2, horizontal, baseline);
+      const states3 = elementValueStates(
+        context.runtime,
+        element,
+        "bar-geometry",
+        from2
+      );
+      const apply2 = (values) => {
+        applyBarPathGeometry(element, values);
+      };
+      apply2(from2);
+      tracks.push({
+        ...timing,
+        values: bindMotionValues(states3, from2, to2),
+        apply: apply2,
+        finish() {
+          finishBarShapeGeometry(element, geometry);
+          element.removeAttribute("data-ts-motion-role");
+        },
+        cancel() {
+          element.removeAttribute("data-ts-motion-role");
+        }
+      });
+      return;
+    }
     const names = horizontal ? ["x", "width"] : ["y", "height"];
     const from = [baseline, 0];
     const to = horizontal ? [targetX, targetWidth] : [targetY, targetHeight];
@@ -986,8 +1873,7 @@ function addEnterMotionTrack(element, tracks, context) {
       (name, index) => elementValueStates(context.runtime, element, name, [from[index] ?? 0])
     );
     const apply = (values) => {
-      element.setAttribute(names[0], formatNumber(values[0] ?? 0));
-      element.setAttribute(names[1], formatNumber(values[1] ?? 0));
+      applyBarShapeGeometry(element, geometry, horizontal, values);
     };
     apply(from);
     tracks.push({
@@ -995,10 +1881,7 @@ function addEnterMotionTrack(element, tracks, context) {
       values: bindMotionValues(states2, from, to),
       apply,
       finish() {
-        element.setAttribute("x", formatNumber(targetX));
-        element.setAttribute("y", formatNumber(targetY));
-        element.setAttribute("width", formatNumber(targetWidth));
-        element.setAttribute("height", formatNumber(targetHeight));
+        finishBarShapeGeometry(element, geometry);
         element.removeAttribute("data-ts-motion-role");
       },
       cancel() {
@@ -1007,8 +1890,37 @@ function addEnterMotionTrack(element, tracks, context) {
     });
     return;
   }
+  const hierarchyGeometry = hierarchyRelatedGeometry(
+    element,
+    context.scene,
+    context.previousScene,
+    "enter"
+  );
+  if (hierarchyGeometry) {
+    const sourceValues = livePathGeometryValues(
+      hierarchyGeometry.relatedElement,
+      hierarchyGeometry.source,
+      context.runtime
+    );
+    const sourcePath = hierarchyGeometry.target.project(sourceValues);
+    if (sourcePath) element.setAttribute("d", sourcePath);
+    tracks.push(
+      semanticPathTrack({
+        element,
+        sourceValues,
+        target: hierarchyGeometry.target,
+        targetPath: hierarchyGeometry.targetPath,
+        timing,
+        runtime: context.runtime,
+        finish() {
+        },
+        cancel() {
+        }
+      })
+    );
+  }
   const targetOpacity = element.getAttribute("opacity");
-  const opacity = Number(targetOpacity ?? 1);
+  const opacity = finiteOpacity(targetOpacity);
   element.setAttribute("opacity", "0");
   const states = elementValueStates(context.runtime, element, "opacity", [0]);
   tracks.push({
@@ -1071,6 +1983,38 @@ function addExitMotionTrack(element, tracks, context) {
     });
     return;
   }
+  const hierarchyGeometry = hierarchyRelatedGeometry(
+    element,
+    context.previousScene,
+    context.scene,
+    "exit"
+  );
+  if (hierarchyGeometry) {
+    const targetPath = hierarchyGeometry.target.project(
+      hierarchyGeometry.target.values
+    );
+    if (targetPath) {
+      const sourceValues = livePathGeometryValues(
+        element,
+        hierarchyGeometry.source,
+        context.runtime
+      );
+      tracks.push(
+        semanticPathTrack({
+          element,
+          sourceValues,
+          target: hierarchyGeometry.target,
+          targetPath,
+          timing: context.timingFor(timingContext),
+          runtime: context.runtime,
+          finish() {
+          },
+          cancel() {
+          }
+        })
+      );
+    }
+  }
   const target = Number(element.getAttribute("opacity") ?? 1);
   const opacity = Number.isFinite(target) ? target : 1;
   element.setAttribute("data-ts-motion-role", timingContext.role);
@@ -1086,6 +2030,101 @@ function addExitMotionTrack(element, tracks, context) {
     finish: cleanup,
     cancel: cleanup
   });
+}
+function hierarchyRelatedGeometry(element, ownerScene, relatedScene, phase) {
+  const relation = hierarchyMotionRelation(element, ownerScene, relatedScene);
+  if (!relation) return void 0;
+  const source = phase === "enter" ? relation.related.metadata.path : relation.owner.metadata.path;
+  const target = phase === "enter" ? relation.owner.metadata.path : relation.related.metadata.path;
+  const geometry = compatiblePathGeometry(source, target);
+  if (!geometry) return void 0;
+  return {
+    ...geometry,
+    relatedElement: relation.relatedElement,
+    targetPath: phase === "enter" ? relation.ownerPath : relation.relatedPath
+  };
+}
+function hierarchyMotionRelation(element, ownerScene, relatedScene) {
+  if (element.localName !== "path" || !ownerScene || !relatedScene) {
+    return void 0;
+  }
+  const key = element.getAttribute("data-ts-key");
+  const ownerPath = element.getAttribute("d");
+  if (!key || !ownerPath) return void 0;
+  const owner = sceneMotionEntry(ownerScene, key);
+  const hierarchy = owner?.metadata.hierarchy;
+  if (!owner || !hierarchy) return void 0;
+  const related = sceneMotionEntries(relatedScene);
+  let ancestor;
+  for (let index = hierarchy.ancestorIds.length - 1; index >= 0; index -= 1) {
+    const ancestorId = hierarchy.ancestorIds[index];
+    ancestor = related.find(
+      (entry) => entry.metadata.hierarchy?.markId === hierarchy.markId && entry.metadata.hierarchy.id === ancestorId
+    );
+    if (ancestor) break;
+  }
+  if (!ancestor) return void 0;
+  const root = element.closest("svg");
+  const relatedElement = root ? [...root.querySelectorAll("path[data-ts-key]")].find(
+    (candidate) => candidate.getAttribute("data-ts-key") === ancestor.node.key
+  ) : void 0;
+  const relatedPath = relatedElement?.getAttribute("d");
+  if (!relatedElement || !relatedPath) return void 0;
+  return {
+    owner,
+    related: ancestor,
+    relatedElement,
+    ownerPath,
+    relatedPath
+  };
+}
+const sceneMotionEntryIndexCache = /* @__PURE__ */ new WeakMap();
+function sceneMotionEntryIndex(scene) {
+  const cached = sceneMotionEntryIndexCache.get(scene);
+  if (cached) return cached;
+  const entries = [];
+  const byKey = /* @__PURE__ */ new Map();
+  const visit = (nodes) => {
+    for (const node of nodes) {
+      const metadata = node[sceneMotionNode];
+      if (metadata) {
+        const entry = { node, metadata };
+        entries.push(entry);
+        if (!byKey.has(node.key)) byKey.set(node.key, entry);
+      }
+      if (node.kind === "group") visit(node.children);
+    }
+  };
+  visit(scene.nodes);
+  const index = { entries, byKey };
+  sceneMotionEntryIndexCache.set(scene, index);
+  return index;
+}
+function sceneMotionEntries(scene) {
+  return sceneMotionEntryIndex(scene).entries;
+}
+function sceneMotionEntry(scene, key) {
+  return sceneMotionEntryIndex(scene).byKey.get(key);
+}
+function compatiblePathGeometry(source, target) {
+  if (!source || !target || source.project !== target.project || source.values.length !== target.values.length || source.values.length === 0) {
+    return void 0;
+  }
+  return { source, target };
+}
+function livePathGeometryValues(element, geometry, runtime) {
+  const states = elementValueStates(
+    runtime,
+    element,
+    "semantic-path",
+    geometry.values
+  );
+  const staticPath = geometry.project(geometry.values);
+  return staticPath && element.getAttribute("d") === staticPath ? geometry.values : states.map((state) => state.value);
+}
+function finiteOpacity(value) {
+  const opacity = Number(value ?? 1);
+  return Number.isFinite(opacity) ? opacity : 1;
 }
 function elementTimingContext(element, phase, scene) {
   if (element.closest("[data-ts-focus-retarget]")) {
@@ -1110,8 +2149,8 @@ function elementTimingContext(element, phase, scene) {
   const point = scene.points.find(
     (candidate) => candidate.key === key || key === `${candidate.key}:dot`
   );
-  const rectangles = barGroup ? [...barGroup.children].filter((child) => child.localName === "rect") : [];
-  const datumIndex = point?.datumIndex ?? Math.max(0, rectangles.indexOf(element));
+  const shapes = barGroup ? barShapeElements(barGroup) : [];
+  const datumIndex = point?.datumIndex ?? Math.max(0, shapes.indexOf(element));
   return {
     phase,
     role,
@@ -1120,7 +2159,7 @@ function elementTimingContext(element, phase, scene) {
     seriesKey,
     seriesIndex,
     datumIndex,
-    datumCount: barGroup ? Math.max(1, rectangles.length) : 1,
+    datumCount: barGroup ? Math.max(1, shapes.length) : 1,
     datum: point?.datum,
     point
   };
@@ -1174,11 +2213,12 @@ function guideOrMarkTimingContext(element, phase, scene) {
   }
   const axes = element.closest("g.ts-chart__axes");
   const grid = element.closest("g.ts-chart__grid");
-  const axis = key.startsWith("x-") ? "x" : key.startsWith("y-") ? "y" : void 0;
-  if (axis && (axes || grid)) {
-    const role2 = grid ? "grid" : key === `${axis}-axis` ? "axis" : key.startsWith(`${axis}-tick-rule:`) ? "tick" : key.startsWith(`${axis}-tick-label:`) ? "tick-label" : key === `${axis}-label` ? "axis-label" : "axis";
+  const scaleId = guideScaleId(scene, key);
+  const axis = scaleId ? guideScaleChannel(scene, scaleId) : void 0;
+  if (scaleId && axis && (axes || grid)) {
+    const role2 = grid ? "grid" : key === `${scaleId}-axis` ? "axis" : key.startsWith(`${scaleId}-tick-rule:`) ? "tick" : key.startsWith(`${scaleId}-tick-label:`) ? "tick-label" : key === `${scaleId}-label` ? "axis-label" : "axis";
     const parent = grid ?? axes;
-    const prefix = role2 === "grid" ? `${axis}-grid:` : role2 === "tick" ? `${axis}-tick-rule:` : role2 === "tick-label" ? `${axis}-tick-label:` : key;
+    const prefix = role2 === "grid" ? `${scaleId}-grid:` : role2 === "tick" ? `${scaleId}-tick-rule:` : role2 === "tick-label" ? `${scaleId}-tick-label:` : key;
     const peers = parent ? [...parent.querySelectorAll("[data-ts-key]")].filter(
       (candidate) => candidate.getAttribute("data-ts-key")?.startsWith(prefix) ?? false
     ) : [element];
@@ -1187,8 +2227,9 @@ function guideOrMarkTimingContext(element, phase, scene) {
       role: role2,
       key,
       axis,
-      seriesKey: `${role2}:${axis}`,
-      seriesIndex: axis === "x" ? 0 : 1,
+      scaleId,
+      seriesKey: `${role2}:${scaleId}`,
+      seriesIndex: Math.max(0, Object.keys(scene.scales).indexOf(scaleId)),
       datumIndex: Math.max(0, peers.indexOf(element)),
       datumCount: Math.max(1, peers.length),
       datum: void 0,
@@ -1202,14 +2243,14 @@ function guideOrMarkTimingContext(element, phase, scene) {
     return void 0;
   }
   const focusContext = focusLayer ? retargetFocusContext(element, focusLayer, scene) : void 0;
-  const point = focusContext?.point ?? motionPointForKey(scene.points, key);
+  const point = focusContext ? focusContext.point : motionPointForKey(scene.points, key);
   let owner = element;
   const ownerParent = focusLayer ?? marks;
   while (owner.parentElement && owner.parentNode !== ownerParent) {
     owner = owner.parentElement;
   }
   const ownerKey = owner.getAttribute("data-ts-key") ?? key;
-  const markId = point?.markId ?? motionMarkId(scene, ownerKey);
+  const markId = point?.markId ?? focusContext?.markId ?? motionMarkId(scene, ownerKey);
   const role = markMotionRole(owner, element);
   const markPoints = markId ? (focusContext?.layer.focus?.points ?? scene.points).filter(
     (candidate) => candidate.markId === markId
@@ -1228,26 +2269,53 @@ function guideOrMarkTimingContext(element, phase, scene) {
     point
   };
 }
+function guideScaleId(scene, key) {
+  return Object.keys(scene.scales).filter(
+    (id) => key === `${id}-axis` || key === `${id}-label` || key.startsWith(`${id}-tick-rule:`) || key.startsWith(`${id}-tick-label:`) || key.startsWith(`${id}-grid:`)
+  ).sort((left, right) => right.length - left.length)[0];
+}
+function guideScaleChannel(scene, scaleId) {
+  if (scaleId === "x" || scaleId === "y") return scaleId;
+  const definition = motionSceneSource(scene)?.[0];
+  return definition?.scales?.[scaleId]?.channel;
+}
 function retargetFocusContext(element, focusLayer, scene) {
   const layerKey = focusLayer.getAttribute("data-ts-key");
   if (!layerKey) return void 0;
   const layer = findSceneGroup(scene.nodes, layerKey);
   if (!layer?.focus?.retarget) return void 0;
+  const focusMarkId = layer.focus.markId ?? motionMarkId(
+    scene,
+    layerKey.startsWith("focus:") ? layerKey.slice("focus:".length) : layerKey
+  );
   const prefix = `${layerKey}:selection:`;
   let current = element;
   let slot;
+  let selectionKeySeen = false;
   while (current && current !== focusLayer) {
     const key = current.getAttribute("data-ts-key");
     if (key?.startsWith(prefix)) {
-      const value = Number(key.slice(prefix.length).split(":")[0]);
-      if (Number.isInteger(value) && value >= 0) slot = value;
+      selectionKeySeen = true;
+      const encoded = key.slice(prefix.length).split(":")[0] ?? "";
+      const value = Number(encoded);
+      if (Number.isSafeInteger(value) && value >= 0 && String(value) === encoded) {
+        slot = value;
+      }
       break;
     }
     current = current.parentElement;
   }
+  const activePoints = layer.focus.activePoints;
+  const onlyPoint = activePoints?.length === 1 ? activePoints[0] : void 0;
+  let point = selectionKeySeen ? slot === void 0 ? void 0 : activePoints?.[slot] : focusMarkId ? onlyPoint : activePoints?.[0];
+  const usesStructuralOwnership = !selectionKeySeen || element.localName === "g";
+  if (point && usesStructuralOwnership && focusMarkId && point.markId !== focusMarkId && !point.markId.startsWith(`${focusMarkId}:`)) {
+    point = void 0;
+  }
   return {
     layer,
-    point: layer.focus.activePoints?.[slot ?? 0]
+    markId: focusMarkId,
+    point
   };
 }
 function findSceneGroup(nodes, key) {
@@ -1292,6 +2360,7 @@ function markMotionRole(owner, element) {
   if (className.includes("ts-chart__link")) return "link";
   if (className.includes("ts-chart__text")) return "text";
   if (className.includes("ts-chart__rect")) return "rect";
+  if (className.includes("ts-chart__waffle")) return "rect";
   if (className.includes("ts-chart__rule")) return "rule";
   if (className.includes("ts-chart__tick")) return "tick";
   if (className.includes("ts-chart__vector")) return "vector";
@@ -1313,8 +2382,14 @@ function motionMarkId(scene, key) {
   return [...candidates].sort((left, right) => right.length - left.length).find((candidate) => key === candidate || key.startsWith(`${candidate}:`));
 }
 function createPresentationTracks(root, scene, fromPoints, timingFor, setPresentationPoints, defaultPhase, runtime, rollingPlans) {
-  const verticalBars = keyedElements(root, "g.ts-chart__bar-y > rect");
-  const horizontalBars = keyedElements(root, "g.ts-chart__bar-x > rect");
+  const verticalBars = keyedElements(
+    root,
+    "g.ts-chart__bar-y > rect, g.ts-chart__bar-y > path"
+  );
+  const horizontalBars = keyedElements(
+    root,
+    "g.ts-chart__bar-x > rect, g.ts-chart__bar-x > path"
+  );
   const pathGroups = keyedElementMap(
     root,
     "g.ts-chart__line, g.ts-chart__area, g.ts-chart__radial-area"
@@ -1400,6 +2475,7 @@ function createPresentationTracks(root, scene, fromPoints, timingFor, setPresent
     const phase = previous ? "update" : "enter";
     const baseline = resolveBarBaseline(
       scene,
+      point.key,
       point,
       horizontal,
       horizontal ? point.x : point.y
@@ -1709,10 +2785,22 @@ function resolveTiming(options, context, definitions, overrides) {
   let delay = automaticDelay;
   let transition = options.transition;
   let path = "morph";
+  let disabled = false;
   const apply = (definition) => {
     const authored = typeof definition === "function" ? definition(context) : definition;
-    if (!authored) return;
-    if (authored.delay !== void 0) delay = nonNegative(authored.delay, delay);
+    if (authored === void 0) return;
+    if (authored === false) {
+      delay = automaticDelay;
+      transition = options.transition;
+      path = "morph";
+      disabled = true;
+      return;
+    }
+    disabled = false;
+    const authoredDelay = typeof authored.delay === "function" ? authored.delay(context) : authored.delay;
+    if (authoredDelay !== void 0) {
+      delay = nonNegative(authoredDelay, delay);
+    }
     if (authored.path !== void 0) path = authored.path;
     transition = resolveTransition(
       authored.transition,
@@ -1728,10 +2816,11 @@ function resolveTiming(options, context, definitions, overrides) {
     ).sort((left, right) => right.length - left.length)[0];
     if (markId) apply(definitions.marks[markId]);
   }
-  if (context.axis) {
-    apply(definitions?.guides?.[`axis:${context.axis}`]);
+  const guideId = context.scaleId ?? context.axis;
+  if (guideId) {
+    apply(definitions?.guides?.[`axis:${guideId}`]);
     if (context.role !== "axis") {
-      apply(definitions?.guides?.[`${context.role}:${context.axis}`]);
+      apply(definitions?.guides?.[`${context.role}:${guideId}`]);
     }
   }
   apply(overrides?.default);
@@ -1742,7 +2831,7 @@ function resolveTiming(options, context, definitions, overrides) {
     if (markId) apply(overrides.marks[markId]);
   }
   if (context.phase === "update" && transition.type === "spring") delay = 0;
-  return { delay, transition, path };
+  return { disabled, delay, transition, path };
 }
 function createTimingResolver(options, scene, overrides) {
   const definitions = motionDefinitions(scene);
@@ -1776,20 +2865,20 @@ function motionDefinitions(scene) {
   const guides = {};
   if (source) {
     const [definition] = source;
-    for (const axis of ["x", "y"]) {
-      const configured = definition[axis];
+    const configuredScales = definition.scales;
+    for (const [scaleId, configured] of Object.entries(configuredScales)) {
       const presentation = !configured || configured.axis === false ? void 0 : configured.axis ?? {};
       if (presentation?.motion !== void 0) {
-        guides[`axis:${axis}`] = presentation.motion;
+        guides[`axis:${scaleId}`] = presentation.motion;
       }
       if (presentation?.ticks && presentation.ticks.motion !== void 0) {
-        guides[`tick:${axis}`] = presentation.ticks.motion;
+        guides[`tick:${scaleId}`] = presentation.ticks.motion;
       }
       if (presentation?.tickLabels && presentation.tickLabels.motion !== void 0) {
-        guides[`tick-label:${axis}`] = presentation.tickLabels.motion;
+        guides[`tick-label:${scaleId}`] = presentation.tickLabels.motion;
       }
       if (typeof presentation?.label === "object" && presentation.label.motion !== void 0) {
-        guides[`axis-label:${axis}`] = presentation.label.motion;
+        guides[`axis-label:${scaleId}`] = presentation.label.motion;
       }
     }
   }
@@ -1807,7 +2896,9 @@ function motionDefinitions(scene) {
 function motionSceneSource(scene) {
   return scene[chartSceneSource];
 }
-function resolveBarBaseline(scene, point, horizontal, fallback) {
+function resolveBarBaseline(scene, nodeKey, point, horizontal, fallback) {
+  const authored = sceneMotionEntry(scene, nodeKey)?.metadata.bar?.baseline;
+  if (authored !== void 0 && Number.isFinite(authored)) return authored;
   const scale = scene.scales[horizontal ? "x" : "y"];
   const value = horizontal ? point?.x1Value : point?.y1Value;
   if (!scale || value === void 0) return fallback;
@@ -1815,42 +2906,45 @@ function resolveBarBaseline(scene, point, horizontal, fallback) {
   return Number.isFinite(baseline) ? baseline : fallback;
 }
 function runTracks(root, tracks, lifecycle = {}) {
-  if (!tracks.length) {
+  const activeTracks = tracks.filter((track) => {
+    if (!track.disabled) return true;
+    completeMotionTrack(track);
+    return false;
+  });
+  if (activeTracks.length !== tracks.length) lifecycle.publish?.();
+  if (!activeTracks.length) {
     lifecycle.finish?.();
     return () => {
     };
   }
   const view = root.ownerDocument.defaultView;
-  const requestFrame = view?.requestAnimationFrame?.bind(view);
-  const cancelFrame = view?.cancelAnimationFrame?.bind(view);
-  if (!requestFrame || !cancelFrame) {
-    tracks.forEach(completeMotionTrack);
+  if (!view?.requestAnimationFrame || !view.cancelAnimationFrame) {
+    activeTracks.forEach(completeMotionTrack);
     lifecycle.finish?.();
     return () => {
     };
   }
   const safetyLimit = Math.max(
-    ...tracks.map(
+    ...activeTracks.map(
       (track) => track.delay + (track.transition.type === "tween" ? track.transition.duration : springSafetyLimit)
     )
   );
   if (safetyLimit <= 0) {
-    tracks.forEach(completeMotionTrack);
+    activeTracks.forEach(completeMotionTrack);
     lifecycle.finish?.();
     return () => {
     };
   }
-  let frame = 0;
-  let start;
+  let frame;
+  const start = view.performance.now();
   let cancelled = false;
   const finished = /* @__PURE__ */ new Set();
   root.dataset.tsMotionState = "running";
   root.dataset.tsMotionProgress = "0";
   const tick = (time) => {
     if (cancelled) return;
-    start ??= time;
     const elapsed = time - start;
-    for (const track of tracks) {
+    for (const track of activeTracks) {
       if (finished.has(track)) continue;
       if (sampleMotionTrack(track, elapsed)) {
         completeMotionTrack(track);
@@ -1858,25 +2952,27 @@ function runTracks(root, tracks, lifecycle = {}) {
       }
     }
     lifecycle.publish?.();
-    root.dataset.tsMotionProgress = String(finished.size / tracks.length);
-    if (finished.size < tracks.length && elapsed < safetyLimit) {
-      frame = requestFrame(tick);
+    if (cancelled) return;
+    root.dataset.tsMotionProgress = String(finished.size / activeTracks.length);
+    if (finished.size < activeTracks.length && elapsed < safetyLimit) {
+      frame = view.requestAnimationFrame(tick);
       return;
     }
-    for (const track of tracks) {
+    for (const track of activeTracks) {
       if (!finished.has(track)) completeMotionTrack(track);
     }
     lifecycle.finish?.();
+    if (cancelled) return;
     root.dataset.tsMotionState = "finished";
     root.dataset.tsMotionProgress = "1";
   };
-  frame = requestFrame(tick);
-  return () => {
+  frame = view.requestAnimationFrame(tick);
+  return (preservePathEntrance) => {
     if (cancelled) return;
     cancelled = true;
-    cancelFrame(frame);
-    tracks.forEach((track) => {
-      if (!finished.has(track)) track.cancel?.();
+    view.cancelAnimationFrame(frame);
+    activeTracks.forEach((track) => {
+      if (!finished.has(track)) track.cancel?.(preservePathEntrance);
     });
     lifecycle.publish?.();
     root.dataset.tsMotionState = "cancelled";
@@ -2006,5 +3102,6 @@ function formatNumber(value) {
   return String(Math.round(value * 1e3) / 1e3);
 }
 export {
-  motion
+  motion,
+  stagger
 };

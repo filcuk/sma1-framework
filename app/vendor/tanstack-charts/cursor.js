@@ -1,5 +1,6 @@
 import {} from "./cursor-host-contract.js";
 import { valueKey } from "./scales.js";
+import { batchTooltipPositions } from "./tooltip-position-batch.js";
 import {
   chartPointFromNavigationOrder,
   chartPointFromSceneOrder,
@@ -23,7 +24,7 @@ function createChartCursor(initialState = null) {
       validateCursorState(resolved);
       if (Object.is(resolved, state)) return;
       state = resolved;
-      for (const listener of [...listeners]) listener();
+      batchTooltipPositions([...listeners]);
     }
   };
 }

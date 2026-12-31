@@ -37,14 +37,13 @@ function materializeGroups(data, by) {
     ];
   }
   const entries = typeof by === "string" ? [[by, by]] : Object.entries(by);
-  const values = entries.map(([name, value]) => ({
-    name,
-    values: transformValues(data, value)
-  }));
+  const values = entries.map(
+    ([name, value]) => [name, transformValues(data, value)]
+  );
   const groups = /* @__PURE__ */ new Map();
   data.forEach((_, index) => {
     const group = Object.fromEntries(
-      values.map(({ name, values: fieldValues }) => [name, fieldValues[index]])
+      values.map(([name, fieldValues]) => [name, fieldValues[index]])
     );
     const identity = transformKey(Object.values(group));
     const existing = groups.get(identity);
@@ -69,8 +68,16 @@ function compareChartValues(left, right) {
   const b = right instanceof Date ? right.getTime() : right;
   return a < b ? -1 : a > b ? 1 : 0;
 }
+function isFiniteNumber(value) {
+  return Number.isFinite(value);
+}
+function isChartValue(value) {
+  return typeof value === "string" || isFiniteNumber(value) || value instanceof Date && Number.isFinite(value.getTime());
+}
 export {
   groupedIndexes,
+  isChartValue,
+  isFiniteNumber,
   materializeGroups,
   orderedIndexes,
   toArray,

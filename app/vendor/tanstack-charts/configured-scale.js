@@ -1,6 +1,6 @@
 import { isLogarithmicScale, resolveScaleInput } from "./scale-input.js";
 function resolveConfiguredScale(source, context) {
-  const scale = resolveScaleInput(source, {
+  let scale = resolveScaleInput(source, {
     values: context.values,
     includeZero: context.includeZero,
     nice: context.options?.nice,
@@ -9,9 +9,9 @@ function resolveConfiguredScale(source, context) {
   const contentDomain = copyDomain(scale.domain());
   const viewport = resolveViewport(scale, context, contentDomain);
   const categorical = scale.bandwidth !== void 0;
-  const naturalRange = categorical && context.id === "y" ? [Math.min(...context.range), Math.max(...context.range)] : context.range;
+  const naturalRange = categorical && context.channel === "y" ? [Math.min(...context.range), Math.max(...context.range)] : context.range;
   const range = context.options?.reverse ? [naturalRange[1], naturalRange[0]] : naturalRange;
-  scale.range(range);
+  scale = scale.range(range);
   const domain = copyDomain(scale.domain());
   if (viewport && (!sameDomain(domain, viewport.domain) || !mapsDomainToRange(scale, viewport.domain, range))) {
     throw new TypeError(

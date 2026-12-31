@@ -41,6 +41,8 @@ function hexbin(source, options) {
     ...presentation
   } = options;
   const layoutRadius = binWidth / Math.sqrt(3);
+  const xScale = options.xScale ?? "x";
+  const yScale = options.yScale ?? "y";
   return createMark(
     ({ markIndex }) => {
       const id = options.id ?? `hexbin-${markIndex}`;
@@ -48,32 +50,32 @@ function hexbin(source, options) {
         id,
         channels: {
           x: {
-            scale: "x",
+            scale: xScale,
             values: sourceRows.map((row) => row.xValue)
           },
           y: {
-            scale: "y",
+            scale: yScale,
             values: sourceRows.map((row) => row.yValue)
           }
         },
         resolveLayout: ({ chart, scales }) => {
-          const xScale = scales.x;
-          const yScale = scales.y;
-          if (!xScale?.invert || !yScale?.invert) {
+          const resolvedXScale = scales[xScale];
+          const resolvedYScale = scales[yScale];
+          if (!resolvedXScale?.invert || !resolvedYScale?.invert) {
             throw new TypeError("hexbin: x and y scales must support inversion");
           }
           const rows = projectLayoutY(
-            projectLayoutX(sourceRows, xValues, xScale),
+            projectLayoutX(sourceRows, xValues, resolvedXScale),
             yValues,
-            yScale
+            resolvedYScale
           );
           const layout = createHexbinLayout().x((row) => row.x).y((row) => row.y).radius(layoutRadius).extent([
             [chart.x, chart.y],
             [chart.x + chart.width, chart.y + chart.height]
           ]);
           const bins = layout([...rows]).map((bin) => {
-            const x = xScale.invert(bin.x);
-            const y = yScale.invert(bin.y);
+            const x = resolvedXScale.invert(bin.x);
+            const y = resolvedYScale.invert(bin.y);
             if (!isFiniteNumber(x) || !isFiniteNumber(y)) {
               throw new TypeError(
                 "hexbin: x and y scales must invert to finite numbers"
@@ -106,7 +108,8 @@ function hexbin(source, options) {
         }
       };
     },
-    options.motion
+    options.motion,
+    options.renderer
   );
 }
 function isFiniteNumber(value) {

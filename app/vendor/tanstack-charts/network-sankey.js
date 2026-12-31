@@ -44,95 +44,99 @@ function sankeyDiagram(options) {
   assertNonnegativeInteger(iterations, "iterations");
   const align = options.align ?? "justify";
   const aligner = sankeyAligner(align);
-  return createMarkWithScaleValues(({ markIndex }) => {
-    const id = options.id ?? `sankey-${markIndex}`;
-    let childMotions = /* @__PURE__ */ new Map();
-    const motion = (context) => resolveCompositeChildMotion(options.motion, childMotions, context);
-    return {
-      id,
-      channels: {},
-      motion,
-      resolveLayout: ({ chart }) => {
-        const nodeWidth = resolveLayoutNumber(
-          options.nodeWidth,
-          chart,
-          24,
-          "nodeWidth",
-          true
-        );
-        const nodePadding = resolveLayoutNumber(
-          options.nodePadding,
-          chart,
-          8,
-          "nodePadding",
-          false
-        );
-        const inset = resolveInset(options.inset, chart);
-        const extent = {
-          x0: chart.x + inset.left,
-          y0: chart.y + inset.top,
-          x1: chart.x + chart.width - inset.right,
-          y1: chart.y + chart.height - inset.bottom
-        };
-        if (extent.x1 - extent.x0 < nodeWidth) {
-          throw new TypeError(
-            "sankeyDiagram: inset leaves less horizontal space than nodeWidth"
+  return createMarkWithScaleValues(
+    ({ markIndex }) => {
+      const id = options.id ?? `sankey-${markIndex}`;
+      let childMotions = /* @__PURE__ */ new Map();
+      const motion = (context) => resolveCompositeChildMotion(options.motion, childMotions, context);
+      return {
+        id,
+        channels: {},
+        motion,
+        resolveLayout: ({ chart }) => {
+          const nodeWidth = resolveLayoutNumber(
+            options.nodeWidth,
+            chart,
+            24,
+            "nodeWidth",
+            true
           );
-        }
-        if (extent.y1 <= extent.y0) {
-          throw new TypeError(
-            "sankeyDiagram: inset leaves no vertical layout space"
+          const nodePadding = resolveLayoutNumber(
+            options.nodePadding,
+            chart,
+            8,
+            "nodePadding",
+            false
           );
-        }
-        const laidOut = graph.nodes.length === 0 ? { nodes: [], links: [] } : createSankey().nodeId((node) => node.key).nodeAlign(
-          (node, columnCount) => aligner(
-            node,
-            columnCount
-          )
-        ).nodeWidth(nodeWidth).nodePadding(nodePadding).extent([
-          [extent.x0, extent.y0],
-          [extent.x1, extent.y1]
-        ]).iterations(iterations).nodeSort(resolveNodeSort(options.nodeSort)).linkSort(resolveLinkSort(options.linkSort))({
-          nodes: graph.nodes.map((data, index) => ({
-            data,
-            key: graph.nodeKeys[index],
-            sourceIndex: index
-          })),
-          links: graph.links.map((data, index) => ({
-            data,
-            key: linkKeys[index],
-            source: graph.sourceKeys[index],
-            target: graph.targetKeys[index],
-            value: values[index],
-            sourceIndex: index
-          }))
-        });
-        const output = materializeSankey(
-          laidOut.nodes,
-          laidOut.links,
-          graph.nodeIndexes
-        );
-        const marks = options.marks({ id, chart, ...output });
-        if (!Array.isArray(marks) || marks.length === 0) {
-          throw new TypeError(
-            "sankeyDiagram: marks must return at least one chart mark"
+          const inset = resolveInset(options.inset, chart);
+          const extent = {
+            x0: chart.x + inset.left,
+            y0: chart.y + inset.top,
+            x1: chart.x + chart.width - inset.right,
+            y1: chart.y + chart.height - inset.bottom
+          };
+          if (extent.x1 - extent.x0 < nodeWidth) {
+            throw new TypeError(
+              "sankeyDiagram: inset leaves less horizontal space than nodeWidth"
+            );
+          }
+          if (extent.y1 <= extent.y0) {
+            throw new TypeError(
+              "sankeyDiagram: inset leaves no vertical layout space"
+            );
+          }
+          const laidOut = graph.nodes.length === 0 ? { nodes: [], links: [] } : createSankey().nodeId((node) => node.key).nodeAlign(
+            (node, columnCount) => aligner(
+              node,
+              columnCount
+            )
+          ).nodeWidth(nodeWidth).nodePadding(nodePadding).extent([
+            [extent.x0, extent.y0],
+            [extent.x1, extent.y1]
+          ]).iterations(iterations).nodeSort(resolveNodeSort(options.nodeSort)).linkSort(resolveLinkSort(options.linkSort))({
+            nodes: graph.nodes.map((data, index) => ({
+              data,
+              key: graph.nodeKeys[index],
+              sourceIndex: index
+            })),
+            links: graph.links.map((data, index) => ({
+              data,
+              key: linkKeys[index],
+              source: graph.sourceKeys[index],
+              target: graph.targetKeys[index],
+              value: values[index],
+              sourceIndex: index
+            }))
+          });
+          const output = materializeSankey(
+            laidOut.nodes,
+            laidOut.links,
+            graph.nodeIndexes
           );
+          const marks = options.marks({ id, chart, ...output });
+          if (!Array.isArray(marks) || marks.length === 0) {
+            throw new TypeError(
+              "sankeyDiagram: marks must return at least one chart mark"
+            );
+          }
+          const children = marks.map(
+            (mark, childIndex) => mark.initialize({ markIndex: childIndex })
+          );
+          const composition = composeResolvedChildMarks(id, children);
+          childMotions = new Map(
+            children.flatMap((child, childIndex) => {
+              const childMotion = child.motion ?? marks[childIndex]?.motion;
+              if (childMotion === void 0) return [];
+              return [[resolvedChildMarkId(id, child.id), childMotion]];
+            })
+          );
+          return composition;
         }
-        const children = marks.map(
-          (mark, childIndex) => mark.initialize({ markIndex: childIndex })
-        );
-        const composition = composeResolvedChildMarks(id, children);
-        childMotions = new Map(
-          children.flatMap((child, childIndex) => {
-            const childMotion = child.motion ?? marks[childIndex]?.motion;
-            if (childMotion === void 0) return [];
-            return [[resolvedChildMarkId(id, child.id), childMotion]];
-          })
-        );
-        return composition;
-      }
-    };
-  }, options.motion);
+      };
+    },
+    options.motion,
+    options.renderer
+  );
 }
 function materializeSankey(workingNodes, workingLinks, nodeIndexes) {
   const incoming = workingNodes.map(

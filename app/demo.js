@@ -135,20 +135,22 @@ initChart(document.getElementById("demo-bar-chart"), {
         fill: "var(--accent)",
       }),
     ],
-    x: {
-      scale: () => scaleBand().padding(0.18),
-      axis: {
-        label: "Fruit",
-        tickLabels: { fontSize: DEMO_CHART_TICK_FONT_SIZE },
+    scales: {
+      x: {
+        scale: () => scaleBand().padding(0.18),
+        axis: {
+          label: "Fruit",
+          tickLabels: { fontSize: DEMO_CHART_TICK_FONT_SIZE },
+        },
       },
-    },
-    y: {
-      scale: scaleLinear,
-      nice: true,
-      grid: true,
-      axis: {
-        label: "Sold",
-        tickLabels: { fontSize: DEMO_CHART_TICK_FONT_SIZE },
+      y: {
+        scale: scaleLinear,
+        nice: true,
+        grid: true,
+        axis: {
+          label: "Sold",
+          tickLabels: { fontSize: DEMO_CHART_TICK_FONT_SIZE },
+        },
       },
     },
     tooltip,
