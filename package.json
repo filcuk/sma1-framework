@@ -9,6 +9,7 @@
     "sync:framework": "node scripts/sync-framework.mjs",
     "verify:framework": "node scripts/verify-framework.mjs",
     "release:framework": "node scripts/release-framework.mjs",
+    "upgrade:forks": "node scripts/upgrade-forks.mjs",
     "capture:demo": "node scripts/capture-demo-scroll.mjs"
   },
   "devDependencies": {

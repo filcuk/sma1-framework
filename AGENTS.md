@@ -6,7 +6,7 @@ Rules for AI agents working in the SMA1 Framework repository and its app forks.
 
 The always-applied [framework ownership rule](.claude/rules/framework-ownership.md) defines which files app agents must treat as read-only. Follow it before editing an app fork.
 
-When working **in this framework repository**, never fix forks or add fork-specific workarounds: fix genuine framework defects here, and report fork-side root causes to the user instead — see [`.claude/rules/framework-only.md`](.claude/rules/framework-only.md).
+When working **in this framework repository**, never fix forks or add fork-specific workarounds: fix genuine framework defects here, and report fork-side root causes to the user instead (the only fork PRs allowed are user-requested `npm run upgrade:forks` upgrades and their CI setup) — see [`.claude/rules/framework-only.md`](.claude/rules/framework-only.md).
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/). Agents should suggest a correctly formatted commit after every change and only create a git commit when asked.
 

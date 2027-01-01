@@ -325,6 +325,8 @@ Do not edit a framework skill in place (the next sync overwrites it). **Fork** i
 
 Prefer the **`migrate-framework`** skill for version bumps (partial or full). It also asks whether to check new changelog additions against local app workarounds and, if so, offers each match individually to switch onto the framework API. **`sync-shell`** is a lighter path for chrome/tokens only and does **not** refresh agent skills/rules.
 
+Framework maintainers can upgrade all their forks at once, with a PR in each, using `npm run upgrade:forks` from the framework repository — see [Upgrading the forks](https://github.com/filcuk/sma1-framework/blob/main/DEVELOPMENT.md#upgrading-the-forks).
+
 ---
 
 ## Local preview
@@ -3197,7 +3199,7 @@ Start the badge as `hidden` when the initial selection count is zero so it does 
 </div>
 ```
 
-Default expands cap at `32rem`. Add `.expand--full` for a panel-width disclosure (`max-width: none`). After a `.panel-split`, wrap following full-bleed content in `.panel-follow` (optional leading `.panel-divider`) so the split does not overlap it. Panels animate height on open/close (`--disclosure-ms`); `initExpand` clears markup `hidden` and uses `inert` when closed.
+Default expands cap at `32rem`. Add `.expand--full` for a panel-width disclosure (`max-width: none`). After a `.panel-split`, wrap following full-bleed content in `.panel-follow` (optional leading `.panel-divider`) so the split does not overlap it. Panels animate height on open/close (`--disclosure-ms`); `initExpand` clears markup `hidden` and uses `inert` when closed. Keep the panel’s content in one `.expand-body` (or `.disclosure-clip` around your own padded element): padding, `display`, or several children directly on `.expand-panel` stop it collapsing.
 
 ```javascript
 import { initExpand, initExpands } from "./components/expand.js";
