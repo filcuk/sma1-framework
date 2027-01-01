@@ -193,10 +193,14 @@
   width: var(--code-gutter-band);
 }
 
+/*
+ * `[class*="language-"]` must match the base `pre` rule above, whose `background`
+ * shorthand otherwise drops the band. Without line numbers only `pre` paints:
+ * `code` sits inside its padding, so the same offset would land too low.
+ */
 .code-block .code-block-body pre,
-.code-block .code-block-body pre.line-numbers,
-.code-block .code-block-body pre.line-numbers > code,
-.code-block .code-block-body pre > code {
+.code-block .code-block-body pre[class*="language-"],
+.code-block .code-block-body pre.line-numbers > code {
   background-image: linear-gradient(
     var(--code-line-hover-color),
     var(--code-line-hover-color)

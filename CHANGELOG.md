@@ -16,6 +16,7 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 ### Fixed
 
 - Code block line hover highlight is clearly visible in both themes and with any accent (#90). It was tinted from `--code-bg` while the code sits on `--input-bg`, so the two nearly matched in dark theme.
+- Code block line hover highlight also appears when line numbers are off, and lines up with the hovered line when syntax highlighting is off.
 
 ## [1.0.0] - 2026-12-31
 
