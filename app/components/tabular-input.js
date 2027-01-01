@@ -16,7 +16,7 @@
  *     onChange?,
  *   })
  *
- * Layout: row delete on the right (trailing column); column menu (type +
+ * Layout: row delete / add-below split on the right (trailing column); column menu (type +
  * move / remove) on the column label; Add column in the header after the last
  * column; Add row in a footer row under the data.
  *
@@ -1905,20 +1905,20 @@ export function initTabularInput(
     });
 
     const split = document.createElement("div");
-    split.className = "tabular-input-row-move";
+    split.className = "tabular-input-split tabular-input-row-move";
     split.setAttribute("role", "group");
     split.setAttribute("aria-label", `Move row ${rowIndex + 1}`);
     if (!isDisabled && rows.length > 1) split.dataset.tooltip = ROW_MOVE_TOOLTIP;
 
     const upBtn = document.createElement("button");
     upBtn.type = "button";
-    upBtn.className = "tabular-input-row-move-btn";
+    upBtn.className = "tabular-input-split-btn tabular-input-row-move-btn";
     upBtn.tabIndex = -1;
     upBtn.dataset.tabularInputChrome = "move-row";
     upBtn.setAttribute("aria-label", `Move row ${rowIndex + 1} up`);
     upBtn.disabled = isDisabled || rowIndex === 0;
     upBtn.append(
-      createIcon("chevron-up", { className: "tabular-input-row-move-icon" })
+      createIcon("chevron-up", { className: "tabular-input-split-icon" })
     );
     upBtn.addEventListener("click", () => {
       moveRow(row.id, { delta: -1, source: "move-row" });
@@ -1926,13 +1926,13 @@ export function initTabularInput(
 
     const downBtn = document.createElement("button");
     downBtn.type = "button";
-    downBtn.className = "tabular-input-row-move-btn";
+    downBtn.className = "tabular-input-split-btn tabular-input-row-move-btn";
     downBtn.tabIndex = -1;
     downBtn.dataset.tabularInputChrome = "move-row";
     downBtn.setAttribute("aria-label", `Move row ${rowIndex + 1} down`);
     downBtn.disabled = isDisabled || rowIndex >= rows.length - 1;
     downBtn.append(
-      createIcon("chevron-down", { className: "tabular-input-row-move-icon" })
+      createIcon("chevron-down", { className: "tabular-input-split-icon" })
     );
     downBtn.addEventListener("click", () => {
       moveRow(row.id, { delta: 1, source: "move-row" });
@@ -1943,22 +1943,45 @@ export function initTabularInput(
     return td;
   }
 
-  function createTrailingRemoveCell(row, rowIndex) {
+  function createRowEditCell(row, rowIndex) {
     const td = document.createElement("td");
     td.className = "tabular-input-trailing-col";
 
+    const split = document.createElement("div");
+    split.className = "tabular-input-split";
+    split.setAttribute("role", "group");
+    split.setAttribute("aria-label", `Edit row ${rowIndex + 1}`);
+
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
-    removeBtn.className = "btn btn-icon tabular-input-remove-row";
+    removeBtn.className = "tabular-input-split-btn tabular-input-remove-row";
     removeBtn.disabled = isDisabled;
     removeBtn.setAttribute("aria-label", `Delete row ${rowIndex + 1}`);
     removeBtn.dataset.tooltip = "Remove row";
-    removeBtn.append(createIcon("remove", { className: "btn-icon-svg" }));
+    removeBtn.append(
+      createIcon("remove", { className: "tabular-input-split-icon" })
+    );
     removeBtn.addEventListener("click", () => {
       removeRow(row.id, { source: "remove-row" });
     });
 
-    td.append(removeBtn);
+    const insertBtn = document.createElement("button");
+    insertBtn.type = "button";
+    insertBtn.className = "tabular-input-split-btn tabular-input-insert-row";
+    insertBtn.tabIndex = -1;
+    insertBtn.dataset.tabularInputChrome = "insert-row";
+    insertBtn.disabled = isDisabled;
+    insertBtn.setAttribute("aria-label", `Add row below row ${rowIndex + 1}`);
+    insertBtn.dataset.tooltip = "Add row below";
+    insertBtn.append(
+      createIcon("plus", { className: "tabular-input-split-icon" })
+    );
+    insertBtn.addEventListener("click", () => {
+      addRow({ index: rows.indexOf(row) + 1 });
+    });
+
+    split.append(removeBtn, insertBtn);
+    td.append(split);
     return td;
   }
 
@@ -2036,7 +2059,7 @@ export function initTabularInput(
         tr.append(td);
       }
 
-      tr.append(createTrailingRemoveCell(row, rowIndex));
+      tr.append(createRowEditCell(row, rowIndex));
       tbodyEl.append(tr);
     });
 
@@ -2093,7 +2116,7 @@ export function initTabularInput(
     btn.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
-  function addRow({ emitEvent = true, source = "add-row" } = {}) {
+  function addRow({ emitEvent = true, source = "add-row", index } = {}) {
     if (isDisabled) return null;
     const row = {
       id: nextId("row"),
@@ -2101,12 +2124,16 @@ export function initTabularInput(
         columns.map((col) => [col.id, defaultValueForType(col.type)])
       ),
     };
-    rows.push(row);
+    const insertAt =
+      typeof index === "number" && Number.isInteger(index)
+        ? Math.max(0, Math.min(index, rows.length))
+        : rows.length;
+    rows.splice(insertAt, 0, row);
     render();
     focusRowFirstCell(row.id);
     if (emitEvent) {
       emit(source);
-      announce("Row added");
+      announce(`Row added at position ${insertAt + 1}`);
     }
     return row.id;
   }
@@ -2489,8 +2516,10 @@ export function initTabularInput(
           !el.disabled &&
           isVisibleFocusable(el)
       );
-    // After data (incl. per-row delete): move-row controls only.
-    return filterChrome('[data-tabular-input-chrome="move-row"]');
+    // After data (incl. per-row delete): move-row and insert-row controls.
+    return filterChrome(
+      '[data-tabular-input-chrome="move-row"], [data-tabular-input-chrome="insert-row"]'
+    );
   }
 
   function getDocumentTabbables() {

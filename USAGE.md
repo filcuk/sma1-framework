@@ -3414,13 +3414,13 @@ Editable data grid for collecting rows of typed values. Mount an empty `.tabular
 - Rename columns by clicking the header label (the whole name is selected; Enter to commit, Escape to cancel); resting headers look like normal table headers until edited.
 - Move columns by **holding** the header label and dragging; an accent line marks the drop position and Escape cancels. With a mouse or pen, dragging works without waiting for the hold; on touch, hold first (moving straight away scrolls). Keyboard: **Move left** / **Move right** in the column menu.
 - Column menu (chevron on the right of the name): **Type** group (text / number / logical / auto; values are coerced) and **Column** group with **Add left** / **Add right**, **Move left** / **Move right**, and **Remove**, laid out as a two-column grid (arrow keys move in both directions). Only one column menu open at a time. Menus use fixed positioning so they are not clipped by the table scroll container.
-- Icon-only **add row** / **add column** (`plus`); **add row** sits in the leading chrome column under reset / move-row; **row remove** shares the trailing column with **add column** (header = add column, body = remove row). Adding a column focuses its header name (text selected, ready to rename); adding a row focuses the new row's first cell.
+- Icon-only **add row** / **add column** (`plus`); **add row** sits in the leading chrome column under reset / move-row; the trailing column holds **add column** in the header and, per row, a split control: **remove** on top, **add row below** underneath. Adding a column focuses its header name (text selected, ready to rename); adding a row focuses the new row's first cell.
 - **Copy** (beside Fit/Overflow) copies the grid as Excel-friendly TSV (header + rows) for paste into spreadsheets.
 - **Paste** replaces the whole grid from the clipboard, sized exactly to the clipboard (columns labeled `Column 1`…`N`, type `auto`).
 - **Paste with Headers** same as Paste, but the first clipboard row becomes column labels and the remaining rows are data.
 - Leading column: header **reset** (`delete`); body rows get a square **up/down split** control to shift the row (`chevron-up` / `chevron-down`). First/last row disables the blocked direction. **Hold** the control and drag to move the row anywhere, with the same drop line, Escape, and mouse / touch behaviour as columns; the page scrolls near the top and bottom edges.
 - Header **reset** opens a size-picker popover next to the button (up to **8×8**); choosing a size replaces the table with a blank text-column grid. Programmatic `reset({ columnCount, rowCount })` skips the picker (defaults to **3×2**).
-- Icon chrome uses `data-tooltip` (add/remove row, add column, reset, column menu trigger). Requires `initTooltips()` via `initShell()`.
+- Icon chrome uses `data-tooltip` (add/remove row, add row below, add column, reset, column menu trigger). Requires `initTooltips()` via `initShell()`.
 
 **Auto type**
 
@@ -3449,7 +3449,7 @@ Editable data grid for collecting rows of typed values. Mount an empty `.tabular
 
 **Keyboard**
 
-- **Tab / Shift+Tab** move through header controls and each row's cells, then that row's **delete** button, then the next row; **move row** (up/down) controls come after the data.
+- **Tab / Shift+Tab** move through header controls and each row's cells, then that row's **delete** button, then the next row; **move row** (up/down) and **add row below** controls come after the data.
 - **Arrow keys** move between body cells (left/right are caret-edge-aware in text and number fields; up/down change row, except inside a multi-line text cell, where they move between its lines first).
 - **Enter** moves to the same column in the next row. **Shift+Enter** or **Alt+Enter** inserts a line break in a text cell.
 - Text cells are single-row `<textarea>` elements that grow with their line breaks (no soft wrap; CSS `field-sizing: content`, with a JS autosize fallback). Values may contain `\n`; **Copy** quotes them for Excel.
@@ -3476,6 +3476,7 @@ const grid = initTabularInput(document.getElementById("inventory-grid"), {
 
 grid?.getData();
 grid?.addRow();
+grid?.addRow({ index: 1 }); // insert at index
 grid?.addColumn({ label: "Notes", type: "text" });
 grid?.addColumn({ label: "Before qty" }, { index: 1 }); // insert at index
 grid?.removeRow("r1");

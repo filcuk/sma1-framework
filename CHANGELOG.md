@@ -16,6 +16,7 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Tabular input: reorder columns by holding a header label and dragging (Escape cancels), with **Move left** / **Move right** in the column menu, or with `moveColumn(columnId, { delta | toIndex })`. `onChange` reports `source: "move-column"`.
 - Tabular input: reorder rows by holding the leading up / down control and dragging; clicking it still shifts the row by one.
 - Tabular input: **Auto** column type (`type: "auto"`) that follows the column’s values and switches between text, number, and toggles after a cell is left. Column data now includes `resolvedType`. New `type-auto` icon.
+- Tabular input: the row **remove** button is now a split control with **add row below** underneath; `addRow({ index })` inserts at a position.
 
 ### Changed
 
