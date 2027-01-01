@@ -19,6 +19,7 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 ### Changed
 
 - Tabular input: clicking a column name starts renaming on release instead of on press, and selects the whole name.
+- Tabular input: hovering a column header frames the whole column like the row hover, and the row frame has the same gap on all four sides.
 - Tabular input column menu is a two-column grid with left / right actions side by side; **Add before** / **Add after** are now **Add left** / **Add right**.
 
 ### Fixed

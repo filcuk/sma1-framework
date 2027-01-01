@@ -518,7 +518,11 @@ export function initTabularInput(
   const theadEl = document.createElement("thead");
   const tbodyEl = document.createElement("tbody");
   tableEl.append(theadEl, tbodyEl);
-  wrapEl.append(tableEl);
+  /** Hover / lifted frame around one column (header to last data row). */
+  const columnFrameEl = document.createElement("div");
+  columnFrameEl.className = "tabular-input-column-frame";
+  columnFrameEl.setAttribute("aria-hidden", "true");
+  wrapEl.append(columnFrameEl, tableEl);
 
   const breakoutBtn = document.createElement("button");
   breakoutBtn.type = "button";
@@ -1108,6 +1112,40 @@ export function initTabularInput(
   /**
    * @param {Column} column
    */
+  /** Viewport position of the wrap's scrolled content origin. */
+  function wrapContentOrigin() {
+    const rect = wrapEl.getBoundingClientRect();
+    return {
+      x: rect.left + wrapEl.clientLeft - wrapEl.scrollLeft,
+      y: rect.top + wrapEl.clientTop - wrapEl.scrollTop,
+    };
+  }
+
+  /** Bottom of the last data row (header when empty); excludes the footer. */
+  function columnBottom() {
+    const dataRows = tbodyEl.querySelectorAll("tr[data-row-id]");
+    return (dataRows[dataRows.length - 1] ?? theadEl).getBoundingClientRect()
+      .bottom;
+  }
+
+  /**
+   * Toggle a column frame state.
+   * @param {HTMLElement} th
+   * @param {"is-hovered" | "is-lifted"} state
+   * @param {boolean} on
+   */
+  function setColumnFrame(th, state, on) {
+    if (on) {
+      const rect = th.getBoundingClientRect();
+      const origin = wrapContentOrigin();
+      columnFrameEl.style.left = `${rect.left - origin.x}px`;
+      columnFrameEl.style.top = `${rect.top - origin.y}px`;
+      columnFrameEl.style.width = `${rect.width}px`;
+      columnFrameEl.style.height = `${columnBottom() - rect.top}px`;
+    }
+    columnFrameEl.classList.toggle(state, on);
+  }
+
   /**
    * Hold / drag-to-reorder on a press target. A press that never moves stays a
    * normal click; the click that ends a drag is swallowed.
@@ -1117,9 +1155,9 @@ export function initTabularInput(
    * @param {() => {
    *   fromIndex: number,
    *   items: HTMLElement[],
-   *   cells: Element[],
+   *   setLifted: (on: boolean) => void,
    * } | null} options.getDrag
-   *   Siblings to measure and the cells to tint; `null` ignores the press
+   *   Siblings to measure and the picked-up look; `null` ignores the press
    * @param {(toIndex: number) => void} options.onDrop
    */
   function bindReorderDrag(pressEl, { axis, getDrag, onDrop }) {
@@ -1147,7 +1185,7 @@ export function initTabularInput(
       cancelReorderDrag();
       if (drag.items.length < 2 || drag.fromIndex < 0) return;
 
-      const { fromIndex, items, cells } = drag;
+      const { fromIndex, items, setLifted } = drag;
       const { pointerId, clientX: startX, clientY: startY } = event;
       const isTouch = event.pointerType === "touch";
       let pointerPos = isColumn ? startX : startY;
@@ -1157,10 +1195,6 @@ export function initTabularInput(
       let scrollFrame = 0;
       /** @type {HTMLElement | null} */
       let indicatorEl = null;
-
-      function setLifted(on) {
-        for (const cell of cells) cell.classList.toggle("is-reorder-lifted", on);
-      }
 
       function updateDropTarget() {
         const rects = items.map((el) => el.getBoundingClientRect());
@@ -1174,17 +1208,14 @@ export function initTabularInput(
         setHidden(indicatorEl, toIndex === fromIndex);
         const edge =
           toIndex > fromIndex ? spans[toIndex].end : spans[toIndex].start;
-        const wrapRect = wrapEl.getBoundingClientRect();
-        const originX = wrapRect.left + wrapEl.clientLeft - wrapEl.scrollLeft;
-        const originY = wrapRect.top + wrapEl.clientTop - wrapEl.scrollTop;
+        const origin = wrapContentOrigin();
         if (isColumn) {
-          // Header to last data row; the footer buttons are not part of the column.
-          const { bottom } = cells[cells.length - 1].getBoundingClientRect();
-          indicatorEl.style.left = `${edge - originX}px`;
-          indicatorEl.style.height = `${bottom - originY}px`;
+          indicatorEl.style.left = `${edge - origin.x}px`;
+          indicatorEl.style.height = `${columnBottom() - origin.y}px`;
         } else {
-          indicatorEl.style.top = `${edge - originY}px`;
-          indicatorEl.style.width = `${rects[fromIndex].width}px`;
+          indicatorEl.style.top = `${edge - origin.y}px`;
+          // Same side inset as the row frame.
+          indicatorEl.style.width = `calc(${rects[fromIndex].width}px - var(--tabular-input-cell-gap))`;
         }
       }
 
@@ -1323,14 +1354,11 @@ export function initTabularInput(
         const items = /** @type {HTMLElement[]} */ ([
           ...theadEl.querySelectorAll(".tabular-input-col-header"),
         ]);
-        const cells = [
-          items[fromIndex],
-          ...[...tbodyEl.querySelectorAll("tr[data-row-id]")].map(
-            // +1: leading row-move cell
-            (tr) => tr.children[fromIndex + 1]
-          ),
-        ];
-        return { fromIndex, items, cells };
+        return {
+          fromIndex,
+          items,
+          setLifted: (on) => setColumnFrame(items[fromIndex], "is-lifted", on),
+        };
       },
       onDrop: (toIndex) =>
         moveColumn(column.id, { toIndex, source: "move-column" }),
@@ -1354,6 +1382,12 @@ export function initTabularInput(
     th.scope = "col";
     th.className = "tabular-input-col-header";
     th.dataset.columnId = column.id;
+    th.addEventListener("pointerenter", (event) => {
+      if (event.pointerType !== "touch") setColumnFrame(th, "is-hovered", true);
+    });
+    th.addEventListener("pointerleave", () =>
+      setColumnFrame(th, "is-hovered", false)
+    );
 
     const labelInput = document.createElement("input");
     labelInput.type = "text";
@@ -1625,7 +1659,11 @@ export function initTabularInput(
           ...tbodyEl.querySelectorAll("tr[data-row-id]"),
         ]);
         const fromIndex = rows.indexOf(row);
-        return { fromIndex, items, cells: [...items[fromIndex].children] };
+        return {
+          fromIndex,
+          items,
+          setLifted: (on) => items[fromIndex].classList.toggle("is-lifted", on),
+        };
       },
       onDrop: (toIndex) => moveRow(row.id, { toIndex, source: "move-row" }),
     });
@@ -1724,6 +1762,7 @@ export function initTabularInput(
 
   function render() {
     cancelReorderDrag();
+    columnFrameEl.classList.remove("is-hovered", "is-lifted");
     closeTooltip();
     for (const menu of typeMenus) menu.destroy();
     typeMenus = [];

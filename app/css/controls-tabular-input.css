@@ -120,8 +120,71 @@
   -webkit-touch-callout: none;
 }
 
-.tabular-input .table .is-reorder-lifted {
-  background: color-mix(in srgb, var(--accent) var(--control-selected-mix), var(--surface));
+/*
+ * Row / column frames: accent tint + border, half a cell gap from the controls
+ * on every side. They are positioned, so cell content is too — later in DOM
+ * order, it paints on top without a stacking context that would trap menus.
+ */
+.tabular-input .table :is(th, td) > * {
+  position: relative;
+}
+
+.tabular-input-column-frame,
+.tabular-input-table tr[data-row-id] > td::before {
+  position: absolute;
+  border: 0 solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--control-hover-ms) ease-out;
+}
+
+.tabular-input-column-frame {
+  border-width: 1px;
+  border-radius: 6px;
+}
+
+/* One frame per row, drawn in per-cell slices so it follows growing cells. */
+.tabular-input-table tr[data-row-id] > td {
+  position: relative;
+}
+
+.tabular-input-table tr[data-row-id] > td::before {
+  content: "";
+  inset: 0;
+  border-block-width: 1px;
+}
+
+.tabular-input-table tr[data-row-id] > td:first-child::before {
+  left: calc(var(--tabular-input-cell-gap) / 2);
+  border-left-width: 1px;
+  border-radius: 6px 0 0 6px;
+}
+
+.tabular-input-table tr[data-row-id] > td:last-child::before {
+  right: calc(var(--tabular-input-cell-gap) / 2);
+  border-right-width: 1px;
+  border-radius: 0 6px 6px 0;
+}
+
+.tabular-input-column-frame:is(.is-hovered, .is-lifted),
+.tabular-input-table tr[data-row-id]:is(:hover, .is-lifted) > td::before {
+  opacity: 1;
+  transition-duration: 0s;
+}
+
+.tabular-input-column-frame.is-lifted,
+.tabular-input-table tr[data-row-id].is-lifted > td::before {
+  background: color-mix(in srgb, var(--accent) var(--control-press-mix), transparent);
+}
+
+/* Replace the base table's full-bleed row hover. */
+.tabular-input .table tbody tr:hover {
+  background: transparent;
+}
+
+.tabular-input .tabular-input-table.table tbody tr:hover > td {
+  box-shadow: none;
 }
 
 .tabular-input--reordering .tabular-input-table {
@@ -148,6 +211,7 @@
 }
 
 .tabular-input-drop-indicator--row {
+  left: calc(var(--tabular-input-cell-gap) / 2);
   height: 2px;
   margin-top: -1px;
 }
@@ -411,25 +475,11 @@
   vertical-align: middle;
 }
 
-.tabular-input .table tbody tr.tabular-input-add-row-tr:hover {
-  background: transparent;
-}
-
-.tabular-input .table tbody tr.tabular-input-add-row-tr:hover td {
-  box-shadow: none;
-}
-
 .tabular-input .table tbody tr.tabular-input-header-gap td {
   height: calc(var(--tabular-input-cell-gap) / 2);
   padding: 0;
   line-height: 0;
   vertical-align: top;
-}
-
-.tabular-input .table tbody tr.tabular-input-header-gap:hover,
-.tabular-input .table tbody tr.tabular-input-header-gap:hover td {
-  background: transparent;
-  box-shadow: none;
 }
 
 /* Half on each side so adjacent cells match the outer edge inset */
