@@ -8,6 +8,10 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+### Added
+
+- Maintainer command `npm run upgrade:forks` (framework repo only): upgrades every fork to a release tag and opens a PR in each, with a Claude agent adapting app code when needed (`--agent auto|needed|always|never`). Also supports `--version`, `--only`, and `--dry-run`. `init-app` removes it from new forks.
+
 ## [1.1.0] - 2027-01-01
 
 ### Added

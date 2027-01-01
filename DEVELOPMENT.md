@@ -36,6 +36,34 @@ It bumps `FRAMEWORK_VERSION` and `framework.lock.json`, moves `[Unreleased]` int
 
 Pushing the `vX.Y.Z` tag runs `.github/workflows/release.yml` (framework repo only): it checks the tag matches `FRAMEWORK_VERSION`, the lock, and a CHANGELOG section (`npm run release:framework -- --check vX.Y.Z`), runs lint / test / verify, then creates the GitHub Release with that CHANGELOG section (`--notes X.Y.Z`) followed by GitHub’s generated PR list. A release that already exists for the tag is left alone. Judgement calls (version choice, catalogue lifecycle) live in the [`release-framework`](.cursor/skills/release-framework/SKILL.md) skill.
 
+## Upgrading the forks
+
+Maintainer-only. Once the release tag is on GitHub, upgrade every fork and open a PR in each:
+
+```bash
+npm run upgrade:forks -- --dry-run              # everything except push / PR; keeps the clones
+npm run upgrade:forks                           # latest tag, all forks
+npm run upgrade:forks -- --only pqm-stepper     # comma-separated fork names
+npm run upgrade:forks -- --version 1.2.0        # a specific released tag
+npm run upgrade:forks -- --agent needed         # when you know the change is simple
+```
+
+It needs `gh` and `claude` signed in. Forks are found by looking for a `framework.lock.json` whose `source` is this framework in the signed-in account’s repositories. Each one is cloned fresh into the temp folder, so local checkouts are not touched, and its lint, test and verify scripts run before and after the sync.
+
+| `--agent` | When Claude adapts the app code |
+| --------- | ------------------------------- |
+| `auto` (default) | Patch upgrades as `needed`; minor and major upgrades as `always` |
+| `needed` | Only if the sync or a check newly fails, or the changelog range contains `**Breaking` |
+| `always` | Every upgrade |
+| `never` | Script only |
+
+- The jump is measured per fork, from its own lock version.
+- Forks already on the version, or with a `framework-migrate-vX.Y.Z` branch, are skipped, so the command can be repeated. To redo an upgrade, close its PR and delete the branch.
+- A PR opens as a **draft** if a check fails or the agent did not finish. If the sync itself fails, no PR is opened; the log path is printed.
+- Merging a PR deploys that app to Pages. Check the app in a browser first, especially where the fork has few tests.
+
+The agent’s instructions are in [`scripts/lib/upgrade-agent-prompt.md`](scripts/lib/upgrade-agent-prompt.md).
+
 ## README demo scroll capture
 
 Regenerate a looping scroll of [`demo.html`](demo.html) for README media. This is **dev-only** tooling under `scripts/` — it does not ship in `app/` or change the demo page for users.
