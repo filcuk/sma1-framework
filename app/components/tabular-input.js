@@ -1179,6 +1179,11 @@ export function initTabularInput(
         indicatorEl.style.left = `${
           edge - wrapRect.left - wrapEl.clientLeft + wrapEl.scrollLeft
         }px`;
+        // Header to last data row; the footer buttons are not part of the column.
+        const lastCell = columnCells[columnCells.length - 1];
+        indicatorEl.style.height = `${
+          lastCell.getBoundingClientRect().bottom - wrapRect.top - wrapEl.clientTop
+        }px`;
       }
 
       function autoScroll() {
