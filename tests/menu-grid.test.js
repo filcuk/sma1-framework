@@ -250,6 +250,30 @@ test("buildListGridSlots and grid keys keep columns across full-span rows", () =
   assert.equal(gridMenuIndexForKey(items, 4, "ArrowUp", 2, positions), 1);
 });
 
+test("buildListGridSlots keeps the cell of a disabled item", () => {
+  const row = (item) => ({
+    hidden: false,
+    classList: { contains: () => false },
+    querySelector: (sel) => (sel === ".dropdown-menu-item" ? item : null),
+  });
+  const listEl = {
+    children: [false, false, true, false, false].map((disabled) =>
+      row({ disabled })
+    ),
+  };
+
+  const slots = buildListGridSlots(listEl, ".dropdown-menu-item", 2);
+  assert.deepEqual(
+    slots.map(({ index, col, row: r }) => [index, col, r]),
+    [
+      [0, 0, 0],
+      [1, 1, 0],
+      [2, 1, 1],
+      [3, 0, 2],
+    ]
+  );
+});
+
 test("syncListGridSelectionJoins merges adjacent selected grid cells", () => {
   function makeItem(selected) {
     const classList = new Set(selected ? ["is-selected"] : []);

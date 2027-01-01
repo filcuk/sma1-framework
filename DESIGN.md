@@ -78,7 +78,7 @@ Two selection highlight styles. Prefer **standard** for selectable items in cont
 
 **Light** recipe: selected / pressed state uses a softer fill only (today: `background: var(--code-bg)` on `.segmented-control--muted`), without the accent selection border used by standard. Muted segments still use the standard accent hover border and exit animation.
 
-**Table row hover** is pointer feedback, not selection: body rows use an accent-tinted background and one outer accent border on hover (same border/fill language as standard, but only while the pointer is over the row). Selected rows are indicated by the checkbox column only — do not add a third *selection* look.
+**Table row hover** is pointer feedback, not selection: body rows use an accent-tinted background and one outer accent border on hover (same border/fill language as standard, but only while the pointer is over the row). The tabular input uses the same frame for rows, and for a whole column while its header is hovered or its menu is open. Selected rows are indicated by the checkbox column only — do not add a third *selection* look.
 
 Do not invent a third selection look for new catalogue controls — pick **standard** or **light** and match an existing control’s CSS.
 

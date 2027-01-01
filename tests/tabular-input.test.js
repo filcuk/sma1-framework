@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  reorderDropIndex,
+  spanIndexAt,
   parseColumnType,
   coerceCellValue,
   defaultValueForType,
@@ -10,6 +12,8 @@ import {
   isTabularClipboardText,
   splitClipboardMatrix,
   detectColumnType,
+  detectAutoColumnType,
+  toggledLogicalText,
   isNumericCellValue,
   isLogicalCellValue,
   isNumberDraft,
@@ -19,9 +23,50 @@ test("parseColumnType accepts known types and defaults unknown to text", () => {
   assert.equal(parseColumnType("text"), "text");
   assert.equal(parseColumnType("NUMBER"), "number");
   assert.equal(parseColumnType("logical"), "logical");
+  assert.equal(parseColumnType("auto"), "auto");
   assert.equal(parseColumnType("date"), "text");
   assert.equal(parseColumnType(""), "text");
   assert.equal(parseColumnType(undefined), "text");
+});
+
+test("reorderDropIndex counts the other items before the pointer", () => {
+  // Uneven widths: midpoints 50, 200, 320
+  const spans = [
+    { start: 0, end: 100 },
+    { start: 100, end: 300 },
+    { start: 300, end: 340 },
+  ];
+  assert.equal(reorderDropIndex(spans, 0, 60), 0);
+  assert.equal(reorderDropIndex(spans, 0, 210), 1);
+  assert.equal(reorderDropIndex(spans, 0, 999), 2);
+  assert.equal(reorderDropIndex(spans, 2, 210), 2);
+  assert.equal(reorderDropIndex(spans, 2, 190), 1);
+  assert.equal(reorderDropIndex(spans, 2, -50), 0);
+  assert.equal(reorderDropIndex(spans, 1, 150), 1);
+});
+
+test("spanIndexAt finds the span under a position and clamps outside", () => {
+  const spans = [
+    { start: 10, end: 50 },
+    { start: 50, end: 90 },
+    { start: 90, end: 200 },
+  ];
+  assert.equal(spanIndexAt(spans, -5), 0);
+  assert.equal(spanIndexAt(spans, 49), 0);
+  assert.equal(spanIndexAt(spans, 50), 1);
+  assert.equal(spanIndexAt(spans, 999), 2);
+});
+
+test("formatClipboardTable can leave out the header row", () => {
+  const columns = [
+    { id: "a", label: "A", type: "text" },
+    { id: "b", label: "B", type: "logical" },
+  ];
+  const rows = [{ id: "r1", cells: { a: "x\ty", b: true } }];
+  assert.equal(
+    formatClipboardTable(columns, rows, { includeHeader: false }),
+    '"x\ty"\ttrue'
+  );
 });
 
 test("defaultValueForType matches each column type", () => {
@@ -143,6 +188,33 @@ test("detectColumnType prefers number, then logical, else text", () => {
   assert.equal(detectColumnType(["1", "2", "x"]), "text");
   assert.equal(detectColumnType(["", "", ""]), "text");
   assert.equal(detectColumnType([]), "text");
+});
+
+test("detectAutoColumnType only picks numbers that convert without loss", () => {
+  for (const values of [["1", "", "2.5"], ["1,000", "-3"], ["0", "0.5", ".5"], [1e21, 2]]) {
+    assert.equal(detectAutoColumnType(values), "number", String(values));
+  }
+  for (const text of ["007", "+420123", "1,2", "0x10", "12345678901234567890", "-", "12a"]) {
+    assert.equal(detectAutoColumnType(["1", text]), "text", text);
+  }
+});
+
+test("detectAutoColumnType needs every row filled for logical", () => {
+  assert.equal(detectAutoColumnType(["yes", "No", "TRUE", false]), "logical");
+  assert.equal(detectAutoColumnType(["yes", ""]), "text");
+  assert.equal(detectAutoColumnType(["y", "n"]), "text");
+  assert.equal(detectAutoColumnType(["", null]), "text");
+  assert.equal(detectAutoColumnType([]), "text");
+});
+
+test("auto values are kept as text and toggles keep the entered style", () => {
+  assert.equal(coerceCellValue("007", "auto"), "007");
+  assert.equal(coerceCellValue(true, "auto"), "true");
+  assert.equal(defaultValueForType("auto"), "");
+  assert.equal(toggledLogicalText("yes", false), "no");
+  assert.equal(toggledLogicalText("No", true), "Yes");
+  assert.equal(toggledLogicalText("TRUE", false), "FALSE");
+  assert.equal(toggledLogicalText("", true), "true");
 });
 
 test("isNumericCellValue and isLogicalCellValue helpers", () => {

@@ -8,10 +8,35 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-01
+
 ### Added
 
 - Maintainer release script `npm run release:framework -- <X.Y.Z|major|minor|patch> [--dry-run] [--date YYYY-MM-DD]` (plus `--suggest`): bumps `FRAMEWORK_VERSION` and `framework.lock.json`, moves `[Unreleased]` into a dated section with compare links, regenerates the manifest, and runs verify / lint / test. Never commits, tags, or pushes. The `release-framework` skill now runs it; `init-app` removes it from new forks.
 - Release workflow (`.github/workflows/release.yml`, framework repo only): pushing a `vX.Y.Z` tag checks it against `FRAMEWORK_VERSION`, the lock, and the CHANGELOG (`release:framework -- --check`), runs lint / test / verify, and creates the GitHub Release with the CHANGELOG section (`--notes`) plus GitHub's generated PR list.
+- Page navigation: `data-no-page-nav` on a heading leaves it out of the nav list while keeping its `id`, copy link, and title number.
+- Tabular input: reorder columns by holding a header label and dragging (Escape cancels), with **Move left** / **Move right** in the column menu, or with `moveColumn(columnId, { delta | toIndex })`. `onChange` reports `source: "move-column"`.
+- Tabular input: reorder rows by holding the leading up / down control and dragging; clicking it still shifts the row by one.
+- Tabular input: **Auto** column type (`type: "auto"`) that follows the column’s values and switches between text, number, and toggles after a cell is left. Column data now includes `resolvedType`. New `type-auto` icon.
+- Tabular input: the row **remove** button is now a split control with **add row below** underneath; `addRow({ index })` inserts at a position.
+- Tabular input: select a cell area by dragging, **Shift+click**, or **Shift+arrows**, and copy it with **Ctrl+C** or the **Copy** button.
+- `initPopupMenu()` accepts an optional `onOpenChange(open)` callback.
+
+### Changed
+
+- Tabular input: clicking a column name starts renaming on release instead of on press, and selects the whole name.
+- Tabular input: hovering a column header (or opening its menu) frames the whole column like the row hover, and the row frame has the same gap on all four sides.
+- Tabular input column menu is a two-column grid with left / right actions side by side; **Add before** / **Add after** are now **Add left** / **Add right**.
+- Tabular input: columns the user adds, pastes, or creates with reset (and `addColumn()` without a `type`) are `"auto"` instead of a fixed type. Code that reads `column.type` should use `column.resolvedType` for the concrete type.
+- Tabular input: the row remove button no longer has the `btn btn-icon` classes; `.tabular-input-remove-row` is unchanged.
+
+### Fixed
+
+- Code block line hover highlight is clearly visible in both themes and with any accent (#90). It was tinted from `--code-bg` while the code sits on `--input-bg`, so the two nearly matched in dark theme.
+- Code block line hover highlight also appears when line numbers are off, and lines up with the hovered line when syntax highlighting is off.
+- Grid menus: arrow keys follow the visible layout when an item is disabled (a disabled item’s cell was not counted).
+- Tabular input: pasting a range no longer changes the type of columns with a chosen type, including ones outside the paste (a text column of `007` became numbers).
+- Tabular input: pasting a range over a focused number cell no longer keeps that cell’s old value.
 
 ## [1.0.0] - 2026-12-31
 
@@ -430,7 +455,8 @@ First stable release. From here on, `FRAMEWORK_VERSION` follows SemVer strictly 
 - Accordion, date/time picker, combobox.
 - Radio and related form control polish; banner lifetime / expire indicator.
 
-[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/filcuk/sma1-framework/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/filcuk/sma1-framework/compare/v0.15.1...v1.0.0
 [0.15.1]: https://github.com/filcuk/sma1-framework/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/filcuk/sma1-framework/compare/v0.14.0...v0.15.0

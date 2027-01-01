@@ -499,7 +499,7 @@ A custom popup joins in by calling `registerOpenPopup(close)` when it opens and 
 | **Pagination** | In-page page navigation with prev/next and numbered pages; no URL change. [`app/components/pagination.js`](app/components/pagination.js). |
 | **Table** | Data table with striped layout, sortable columns (Shift+click multi-sort), and optional row selection. [`app/components/table.js`](app/components/table.js). |
 | **Tabular input** | Editable typed grid (text / number / logical); add/remove/reset; Excel/TSV paste (in-place or replace via footer buttons) with type detection; centered canvas breakout when wide. [`app/components/tabular-input.js`](app/components/tabular-input.js). |
-| **Page navigation** | Fixed `#page-nav`: always-visible jump up/down (shared progress ring), section links on hover. Group nested headings under `data-page-nav-tier` parents. [`app/shell/page-nav.js`](app/shell/page-nav.js). |
+| **Page navigation** | Fixed `#page-nav`: always-visible jump up/down (shared progress ring), section links on hover. Group nested headings under `data-page-nav-tier` parents; leave one out with `data-no-page-nav`. [`app/shell/page-nav.js`](app/shell/page-nav.js). |
 | **Dialogs** | Accessible modal: backdrop, focus trap, Escape, Enter (default action), focus restore. Markup uses `.modal` / `.modal-panel`; behaviour from [`app/components/dialog.js`](app/components/dialog.js). |
 | **About dialog** | Tagline “What?” opener with an optional final link (e.g. Repository) and optional progressive simplification stages. Optional first-visit popover hint + Guided tour. [`app/components/about-dialog.js`](app/components/about-dialog.js) (wraps dialog). |
 | **Heading links** | Hover a `main :is(h2, h3)[id]` heading to reveal a link icon; tooltip says “Get link”; click copies the URL and shows a timer success/error tip (icon-only — no in-place label). Disable with `initShell({ headingLinks: false })` or `data-no-heading-links` on `<html>`; skip one heading with `data-no-heading-link`. [`app/shell/heading-link.js`](app/shell/heading-link.js). |
@@ -3407,19 +3407,35 @@ initTables(document);
 
 ### Tabular input
 
-Editable data grid for collecting rows of typed values. Mount an empty `.tabular-input` root; `initTabularInput()` renders the table and controls. Column types are **`text`**, **`number`**, and **`logical`** (slim toggle). Other kinds of values (dates, enums, etc.) use **text**.
+Editable data grid for collecting rows of typed values. Mount an empty `.tabular-input` root; `initTabularInput()` renders the table and controls. Column types are **`text`**, **`number`**, **`logical`** (slim toggle), and **`auto`** (follows the values; see below). Other kinds of values (dates, enums, etc.) use **text**.
 
 **Chrome**
 
-- Rename columns by clicking the header label (pointer cursor + “Click to edit” tooltip; Enter to commit, Escape to cancel); resting headers look like normal table headers until edited.
-- Column menu (chevron on the right of the name): **Type** group (text / number / logical; values are coerced) and **Column** group with **Remove**, **Add before**, and **Add after**. Only one column menu open at a time. Menus use fixed positioning so they are not clipped by the table scroll container.
-- Icon-only **add row** / **add column** (`plus`); **add row** sits in the leading chrome column under reset / move-row; **row remove** shares the trailing column with **add column** (header = add column, body = remove row). Adding a column focuses its header name (text selected, ready to rename); adding a row focuses the new row's first cell.
-- **Copy** (beside Fit/Overflow) copies the grid as Excel-friendly TSV (header + rows) for paste into spreadsheets.
-- **Paste** replaces the whole grid from the clipboard, sized exactly to the clipboard (columns labeled `Column 1`…`N`; types auto-detected).
+- Rename columns by clicking the header label (the whole name is selected; Enter to commit, Escape to cancel); resting headers look like normal table headers until edited.
+- Move columns by **holding** the header label and dragging; an accent line marks the drop position and Escape cancels. With a mouse or pen, dragging works without waiting for the hold; on touch, hold first (moving straight away scrolls). Keyboard: **Move left** / **Move right** in the column menu.
+- Column menu (chevron on the right of the name): **Type** group (text / number / logical / auto; values are coerced) and **Column** group with **Add left** / **Add right**, **Move left** / **Move right**, and **Remove**, laid out as a two-column grid (arrow keys move in both directions). Only one column menu open at a time. Menus use fixed positioning so they are not clipped by the table scroll container.
+- Icon-only **add row** / **add column** (`plus`); **add row** sits in the leading chrome column under reset / move-row; the trailing column holds **add column** in the header and, per row, a split control: **remove** on top, **add row below** underneath. Adding a column focuses its header name (text selected, ready to rename); adding a row focuses the new row's first cell.
+- **Copy** (beside Fit/Overflow) copies the grid as Excel-friendly TSV (header + rows) for paste into spreadsheets, or only the selected cells when there is a cell selection.
+- **Paste** replaces the whole grid from the clipboard, sized exactly to the clipboard (columns labeled `Column 1`…`N`, type `auto`).
 - **Paste with Headers** same as Paste, but the first clipboard row becomes column labels and the remaining rows are data.
-- Leading column: header **reset** (`delete`); body rows get a square **up/down split** control to shift the row (`chevron-up` / `chevron-down`). First/last row disables the blocked direction.
+- Leading column: header **reset** (`delete`); body rows get a square **up/down split** control to shift the row (`chevron-up` / `chevron-down`). First/last row disables the blocked direction. **Hold** the control and drag to move the row anywhere, with the same drop line, Escape, and mouse / touch behaviour as columns; the page scrolls near the top and bottom edges.
 - Header **reset** opens a size-picker popover next to the button (up to **8×8**); choosing a size replaces the table with a blank text-column grid. Programmatic `reset({ columnCount, rowCount })` skips the picker (defaults to **3×2**).
-- Icon chrome uses `data-tooltip` (add/remove row, add column, reset, column menu trigger). Requires `initTooltips()` via `initShell()`.
+- Icon chrome uses `data-tooltip` (add/remove row, add row below, add column, reset, column menu trigger). Requires `initTooltips()` via `initShell()`.
+
+**Selecting cells**
+
+- Drag from one cell into another to select an area (mouse / pen; dragging inside one cell still selects its text). **Shift+click** selects from the focused cell, and **Shift+arrows** extend the selection once the caret is at the edge of its text.
+- **Ctrl+C** (**⌘C**) or the **Copy** button copies just the selected cells as TSV, without headers. A table paste starts at the top-left selected cell.
+- Escape, a press elsewhere, or any editing key clears the selection; typing goes to the cell where it started.
+
+**Auto type**
+
+- An `auto` column stays `auto` and shows the detected type: **number** when every filled cell is a number, **logical** (toggles) when **every** row is `true` / `false` / `yes` / `no`, otherwise **text**. The header icon and tooltip show the detected type.
+- Data follows each edit; the controls switch only after the cell is left, never while typing.
+- Detection is lossless: codes such as `007` or `+420…` and integers beyond safe precision stay text, and the entered text is kept, so switching back to text restores `yes` rather than `true`.
+- Adding a row keeps the detected type: in a logical `auto` column the new toggle starts off (`false`, or `no` when the column uses yes / no). To type other text into toggles, pick **Text** in the column menu.
+- Columns the user adds, pastes, or creates with reset are `auto`, as is `addColumn()` without a `type`. Columns passed to `initTabularInput()` / `setData()` keep their `type` (`text` when omitted).
+- `getData()` and `onChange` columns report `type` (may be `"auto"`) and `resolvedType` (always `"text"`, `"number"`, or `"logical"`); cell values match `resolvedType`.
 
 **Width / canvas breakout**
 
@@ -3432,14 +3448,14 @@ Editable data grid for collecting rows of typed values. Mount an empty `.tabular
 - Paste Excel/TSV (`text/plain` with tabs or multiple lines) while focus is in the grid.
 - Clipboard text is parsed the way Excel writes TSV: a field starting with `"` runs to its closing quote, `""` is a literal quote, and tabs / line breaks inside quotes stay in that cell. One trailing line break is ignored. **Copy** quotes cells the same way, so the grid’s own output pastes back unchanged.
 - Starts at the focused body cell (else top-left); expands rows/columns as needed; overwrites that rectangle; keeps surplus cells outside it.
-- Re-detects each column’s type from its full values (number → logical → text), then coerces cells.
+- Pasted values are coerced to each column’s chosen type; only `auto` columns (including ones the paste adds) re-detect. A value that does not fit an explicit **number** column becomes blank.
 - A single-cell paste (including a quoted multi-line Excel cell) goes into the focused cell at the caret, unquoted.
 - Unquoted multi-line text pastes as rows (spreadsheets copy a column that way). Press **Ctrl+Shift+V** (**⌘⇧V**) in a cell to insert the raw clipboard text into that one cell instead.
 - Footer **Paste** / **Paste with Headers** read the clipboard (secure context) and replace the entire grid; empty header cells fall back to `Column N`; a headers-only clipboard yields one blank data row. If clipboard read is blocked, the button prompts for **Ctrl+V** and captures the next paste. In browsers that show their own **Paste** menu for clipboard reads (Firefox, Safari), that menu still works and the button also accepts **Ctrl+V** (“Click Paste or press Ctrl+V”); whichever comes first is used.
 
 **Keyboard**
 
-- **Tab / Shift+Tab** move through header controls and each row's cells, then that row's **delete** button, then the next row; **move row** (up/down) controls come after the data.
+- **Tab / Shift+Tab** move through header controls and each row's cells, then that row's **delete** button, then the next row; **move row** (up/down) and **add row below** controls come after the data.
 - **Arrow keys** move between body cells (left/right are caret-edge-aware in text and number fields; up/down change row, except inside a multi-line text cell, where they move between its lines first).
 - **Enter** moves to the same column in the next row. **Shift+Enter** or **Alt+Enter** inserts a line break in a text cell.
 - Text cells are single-row `<textarea>` elements that grow with their line breaks (no soft wrap; CSS `field-sizing: content`, with a JS autosize fallback). Values may contain `\n`; **Copy** quotes them for Excel.
@@ -3466,10 +3482,12 @@ const grid = initTabularInput(document.getElementById("inventory-grid"), {
 
 grid?.getData();
 grid?.addRow();
+grid?.addRow({ index: 1 }); // insert at index
 grid?.addColumn({ label: "Notes", type: "text" });
 grid?.addColumn({ label: "Before qty" }, { index: 1 }); // insert at index
 grid?.removeRow("r1");
 grid?.moveRow("r1", { delta: -1 });
+grid?.moveColumn("qty", { delta: -1 }); // or { toIndex: 0 }
 grid?.removeColumn("qty");
 grid?.renameColumn("name", "Item");
 grid?.setColumnType("active", "text");
@@ -3484,9 +3502,9 @@ grid?.destroy();
 initTabularInputs(document); // all `.tabular-input` roots
 ```
 
-`data-tabular-input-disabled` mirrors the `disabled` option. `data-tabular-input-breakout` mirrors the `breakout` option (default on). `onChange` `source` values include `"input"`, `"add-row"`, `"remove-row"`, `"move-row"`, `"add-column"`, `"remove-column"`, `"rename"`, `"type-change"`, `"paste"`, `"reset"`, and `"api"`.
+`data-tabular-input-disabled` mirrors the `disabled` option. `data-tabular-input-breakout` mirrors the `breakout` option (default on). `onChange` `source` values include `"input"`, `"add-row"`, `"remove-row"`, `"move-row"`, `"add-column"`, `"remove-column"`, `"move-column"`, `"rename"`, `"type-change"`, `"paste"`, `"reset"`, and `"api"`.
 
-Icons used: `plus`, `delete` (reset), `remove` (row/column), `type-text`, `type-number`, `type-logical`, `chevron-down`, `fullscreen`, `fullscreen-exit`, `copy`, `paste`, `paste-special` — defined in [`app/utils/icons.js`](app/utils/icons.js).
+Icons used: `plus`, `delete` (reset), `remove` (row/column), `type-text`, `type-number`, `type-logical`, `type-auto`, `chevron-up`, `chevron-down`, `chevron-left`, `chevron-right`, `fullscreen`, `fullscreen-exit`, `copy`, `paste`, `paste-special` — defined in [`app/utils/icons.js`](app/utils/icons.js).
 
 ### Page navigation
 
@@ -3511,6 +3529,14 @@ pageNav?.rebuild(); // after adding/removing headings dynamically
 ```
 
 Nav links use the heading’s text. Add `data-page-nav-label="Short name"` on a heading to show a different (e.g. shorter or stable) label. Links stay in sync when a listed heading’s text or `data-page-nav-label` changes, so apps that rewrite a heading (for example a conversion direction) need no extra call; only adding or removing headings needs `rebuild()`.
+
+Add `data-no-page-nav` to leave a heading out of the list. It keeps its `id`, copy-link button, and title number:
+
+```html
+<h3 id="fine-print" class="section-title" data-no-page-nav>Fine print</h3>
+```
+
+Only that heading is skipped. If it is a `data-page-nav-tier` heading, the sections after it nest under the previous listed tier (or sit at the top level if there is none), so mark those too if they should go. Call `rebuild()` after changing the attribute at runtime.
 
 Standalone use without the full shell — insert markup from `PAGE_NAV_MARKUP` in `render-shell.js`, then:
 

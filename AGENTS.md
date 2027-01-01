@@ -85,7 +85,7 @@ Optional `renderPageShell({ repoUrl, appUrl, alsoSee, alsoSeeUrl, alsoSeeTopics,
 | -------- | ------- |
 | `initX({ … })` | Single instance (dialog, combo, dropdown, expand, tab) |
 | `initXs(root)` | Scan a subtree for blocks (e.g. `initTabs`, `initExpands`, `initAccordions`, `initCodeBlocks`) |
-| `initShell()` | Standard page boot (footer, theme, page nav, tooltips, external links, heading links, also-see). Returns `{ pageNav }` — call `pageNav?.rebuild()` after adding/removing headings; label text changes sync automatically (`data-page-nav-label` overrides heading text). |
+| `initShell()` | Standard page boot (footer, theme, page nav, tooltips, external links, heading links, also-see). Returns `{ pageNav }` — call `pageNav?.rebuild()` after adding/removing headings; label text changes sync automatically (`data-page-nav-label` overrides heading text; `data-no-page-nav` leaves a heading out). |
 | `initAlsoSee(root)` | Footer “also see” related-apps menu — no-op when disabled |
 | `initExternalLinks(root)` | Append arrow-outward icon to external links |
 | `initHeadingLinks(root)` | Copy-link button on `main :is(h2, h3)[id]` headings. Disable with `initShell({ headingLinks: false })` or `data-no-heading-links` on `<html>`; per heading `data-no-heading-link`. |
