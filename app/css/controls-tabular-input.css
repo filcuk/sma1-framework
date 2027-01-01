@@ -167,7 +167,7 @@
   border-radius: 0 6px 6px 0;
 }
 
-.tabular-input-column-frame:is(.is-hovered, .is-lifted),
+.tabular-input-column-frame:is(.is-hovered, .is-menu-open, .is-lifted),
 .tabular-input-table tr[data-row-id]:is(:hover, .is-lifted) > td::before {
   opacity: 1;
   transition-duration: 0s;

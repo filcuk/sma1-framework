@@ -723,6 +723,8 @@ export function menuItemLabel(item) {
  * @param {number} [options.gridCols] Column count in grid mode (overrides markup).
  * @param {boolean} [options.registerPopup=true] Register this menu in the
  *   shared popup registry. Set false for menus nested inside another popup.
+ * @param {(open: boolean) => void} [options.onOpenChange] Called after the menu
+ *   opens or closes (not on `destroy()`).
  */
 export function initPopupMenu({
   containerEl,
@@ -736,6 +738,7 @@ export function initPopupMenu({
   gridMin,
   gridCols,
   registerPopup = true,
+  onOpenChange,
 }) {
   if (!containerEl || !menuEl) return null;
 
@@ -847,6 +850,7 @@ export function initPopupMenu({
     if (restoreFocus && toggleEl?.isConnected) {
       toggleEl.focus();
     }
+    onOpenChange?.(false);
   }
 
   function syncMenuGrid() {
@@ -864,6 +868,7 @@ export function initPopupMenu({
     toggleEl?.setAttribute("aria-expanded", "true");
     positionFixedMenu();
     focusFirstItem();
+    onOpenChange?.(true);
   }
 
   function toggleMenu() {

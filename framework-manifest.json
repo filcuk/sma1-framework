@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "1.0.0",
-  "generatedAt": "2027-01-01T11:23:10.028Z",
+  "generatedAt": "2027-01-01T11:25:53.598Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -183,7 +183,7 @@
       "sha256": "65ba0c4dd84cd058f7c9953ba9767fc178c5987a36278ae2bbeb0f72c7c2219c"
     },
     "app/components/tabular-input.js": {
-      "sha256": "95b4d998923bf42e884d43c399ac7df238c4a21a644f91ecd4ffcf44375e905f"
+      "sha256": "28dfff2b0fec4d7c6bdc81f859d2b67c4d26de307ef08321d2f42a532c6d9de4"
     },
     "app/components/time-picker.js": {
       "sha256": "9711eaa4ac76d29244d0f5a77c303a48837ce7eb9813ea4fb05a5338d3a5d547"
@@ -258,7 +258,7 @@
       "sha256": "cd7bc1274a5c8a06b2b50024104038a43add7b960aa34a38335aec06e676baef"
     },
     "app/css/controls-tabular-input.css": {
-      "sha256": "2940b9736e28f449d39a5532477ccbb7248c5fea23afdac4f801b0e8e2518f1d"
+      "sha256": "faaceca77b40069a51c6b77aa4eff74e162e25b0d4fd87900aa55440d70dbe35"
     },
     "app/css/controls-widgets.css": {
       "sha256": "601245958be03f7e8bd405c85dac1083631d921642aef0b2b692d7361c9a1c5e"
@@ -360,7 +360,7 @@
       "sha256": "526499e01d753bb11a74d64f09bca0be4248dc0a526a794a208b43dab57f6e22"
     },
     "app/utils/menu.js": {
-      "sha256": "446894f9b24d196258c93893c986fc0f729c24a476d6b4919d61d1f5c18484cd"
+      "sha256": "be2108691fb02e54e87ab4222b1b007bb7a49a78640090260db7551ea96b2026"
     },
     "app/utils/orbit-home.js": {
       "sha256": "9f5d9c8c5a9b97cbc71f6fa1d35832a70895e4e25325ddb3a9bc99e179ecf11e"

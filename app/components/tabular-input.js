@@ -585,6 +585,10 @@ export function initTabularInput(
   const typeSyncTimers = new Set();
   /** @type {{ destroy: () => void }[]} */
   let typeMenus = [];
+  /** Header whose column menu is open; its column stays framed. @type {HTMLElement | null} */
+  let menuHeaderEl = null;
+  /** Header under a mouse / pen pointer. @type {HTMLElement | null} */
+  let hoveredHeaderEl = null;
   /** Ends the current press / reorder drag without moving anything. */
   let cancelReorderDrag = () => {};
 
@@ -1167,6 +1171,7 @@ export function initTabularInput(
     if (breakoutSyncFrame !== null) return;
     breakoutSyncFrame = requestAnimationFrame(() => {
       syncBreakoutLayout();
+      if (menuHeaderEl) setColumnFrame(menuHeaderEl, "is-menu-open", true);
     });
   }
 
@@ -1350,7 +1355,7 @@ export function initTabularInput(
   /**
    * Toggle a column frame state.
    * @param {HTMLElement} th
-   * @param {"is-hovered" | "is-lifted"} state
+   * @param {"is-hovered" | "is-menu-open" | "is-lifted"} state
    * @param {boolean} on
    */
   function setColumnFrame(th, state, on) {
@@ -1460,6 +1465,7 @@ export function initTabularInput(
       function hold() {
         held = true;
         closeTooltip();
+        for (const menu of typeMenus) menu.closeMenu({ restoreFocus: false });
         setLifted(true);
       }
 
@@ -1602,11 +1608,17 @@ export function initTabularInput(
     th.className = "tabular-input-col-header";
     th.dataset.columnId = column.id;
     th.addEventListener("pointerenter", (event) => {
-      if (event.pointerType !== "touch") setColumnFrame(th, "is-hovered", true);
+      if (event.pointerType === "touch") return;
+      hoveredHeaderEl = th;
+      // An open menu keeps the (single) frame on its own column.
+      if (!menuHeaderEl || menuHeaderEl === th) {
+        setColumnFrame(th, "is-hovered", true);
+      }
     });
-    th.addEventListener("pointerleave", () =>
-      setColumnFrame(th, "is-hovered", false)
-    );
+    th.addEventListener("pointerleave", () => {
+      if (hoveredHeaderEl === th) hoveredHeaderEl = null;
+      setColumnFrame(th, "is-hovered", false);
+    });
 
     const labelInput = document.createElement("input");
     labelInput.type = "text";
@@ -1790,6 +1802,14 @@ export function initTabularInput(
       fixedAlign: "end",
       gridMin: 0,
       gridCols: 2,
+      onOpenChange(open) {
+        menuHeaderEl = open ? th : null;
+        setColumnFrame(th, "is-menu-open", open);
+        // The pointer may have moved to another header in the meantime.
+        if (!open && hoveredHeaderEl) {
+          setColumnFrame(hoveredHeaderEl, "is-hovered", true);
+        }
+      },
       onSelect: ({ value }) => {
         if (isDisabled) return;
         if (value === "remove-column") {
@@ -1978,7 +1998,9 @@ export function initTabularInput(
 
   function render() {
     cancelReorderDrag();
-    columnFrameEl.classList.remove("is-hovered", "is-lifted");
+    menuHeaderEl = null;
+    hoveredHeaderEl = null;
+    columnFrameEl.classList.remove("is-hovered", "is-menu-open", "is-lifted");
     closeTooltip();
     for (const menu of typeMenus) menu.destroy();
     typeMenus = [];
