@@ -499,7 +499,7 @@ A custom popup joins in by calling `registerOpenPopup(close)` when it opens and 
 | **Pagination** | In-page page navigation with prev/next and numbered pages; no URL change. [`app/components/pagination.js`](app/components/pagination.js). |
 | **Table** | Data table with striped layout, sortable columns (Shift+click multi-sort), and optional row selection. [`app/components/table.js`](app/components/table.js). |
 | **Tabular input** | Editable typed grid (text / number / logical); add/remove/reset; Excel/TSV paste (in-place or replace via footer buttons) with type detection; centered canvas breakout when wide. [`app/components/tabular-input.js`](app/components/tabular-input.js). |
-| **Page navigation** | Fixed `#page-nav`: always-visible jump up/down (shared progress ring), section links on hover. Group nested headings under `data-page-nav-tier` parents. [`app/shell/page-nav.js`](app/shell/page-nav.js). |
+| **Page navigation** | Fixed `#page-nav`: always-visible jump up/down (shared progress ring), section links on hover. Group nested headings under `data-page-nav-tier` parents; leave one out with `data-no-page-nav`. [`app/shell/page-nav.js`](app/shell/page-nav.js). |
 | **Dialogs** | Accessible modal: backdrop, focus trap, Escape, Enter (default action), focus restore. Markup uses `.modal` / `.modal-panel`; behaviour from [`app/components/dialog.js`](app/components/dialog.js). |
 | **About dialog** | Tagline “What?” opener with an optional final link (e.g. Repository) and optional progressive simplification stages. Optional first-visit popover hint + Guided tour. [`app/components/about-dialog.js`](app/components/about-dialog.js) (wraps dialog). |
 | **Heading links** | Hover a `main :is(h2, h3)[id]` heading to reveal a link icon; tooltip says “Get link”; click copies the URL and shows a timer success/error tip (icon-only — no in-place label). Disable with `initShell({ headingLinks: false })` or `data-no-heading-links` on `<html>`; skip one heading with `data-no-heading-link`. [`app/shell/heading-link.js`](app/shell/heading-link.js). |
@@ -3511,6 +3511,14 @@ pageNav?.rebuild(); // after adding/removing headings dynamically
 ```
 
 Nav links use the heading’s text. Add `data-page-nav-label="Short name"` on a heading to show a different (e.g. shorter or stable) label. Links stay in sync when a listed heading’s text or `data-page-nav-label` changes, so apps that rewrite a heading (for example a conversion direction) need no extra call; only adding or removing headings needs `rebuild()`.
+
+Add `data-no-page-nav` to leave a heading out of the list. It keeps its `id`, copy-link button, and title number:
+
+```html
+<h3 id="fine-print" class="section-title" data-no-page-nav>Fine print</h3>
+```
+
+Only that heading is skipped. If it is a `data-page-nav-tier` heading, the sections after it nest under the previous listed tier (or sit at the top level if there is none), so mark those too if they should go. Call `rebuild()` after changing the attribute at runtime.
 
 Standalone use without the full shell — insert markup from `PAGE_NAV_MARKUP` in `render-shell.js`, then:
 
