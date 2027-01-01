@@ -8,6 +8,8 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-01
+
 ### Added
 
 - Maintainer release script `npm run release:framework -- <X.Y.Z|major|minor|patch> [--dry-run] [--date YYYY-MM-DD]` (plus `--suggest`): bumps `FRAMEWORK_VERSION` and `framework.lock.json`, moves `[Unreleased]` into a dated section with compare links, regenerates the manifest, and runs verify / lint / test. Never commits, tags, or pushes. The `release-framework` skill now runs it; `init-app` removes it from new forks.
@@ -18,6 +20,7 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Tabular input: **Auto** column type (`type: "auto"`) that follows the column’s values and switches between text, number, and toggles after a cell is left. Column data now includes `resolvedType`. New `type-auto` icon.
 - Tabular input: the row **remove** button is now a split control with **add row below** underneath; `addRow({ index })` inserts at a position.
 - Tabular input: select a cell area by dragging, **Shift+click**, or **Shift+arrows**, and copy it with **Ctrl+C** or the **Copy** button.
+- `initPopupMenu()` accepts an optional `onOpenChange(open)` callback.
 
 ### Changed
 
@@ -25,6 +28,7 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Tabular input: hovering a column header (or opening its menu) frames the whole column like the row hover, and the row frame has the same gap on all four sides.
 - Tabular input column menu is a two-column grid with left / right actions side by side; **Add before** / **Add after** are now **Add left** / **Add right**.
 - Tabular input: columns the user adds, pastes, or creates with reset (and `addColumn()` without a `type`) are `"auto"` instead of a fixed type. Code that reads `column.type` should use `column.resolvedType` for the concrete type.
+- Tabular input: the row remove button no longer has the `btn btn-icon` classes; `.tabular-input-remove-row` is unchanged.
 
 ### Fixed
 
@@ -451,7 +455,8 @@ First stable release. From here on, `FRAMEWORK_VERSION` follows SemVer strictly 
 - Accordion, date/time picker, combobox.
 - Radio and related form control polish; banner lifetime / expire indicator.
 
-[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/filcuk/sma1-framework/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/filcuk/sma1-framework/compare/v0.15.1...v1.0.0
 [0.15.1]: https://github.com/filcuk/sma1-framework/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/filcuk/sma1-framework/compare/v0.14.0...v0.15.0
