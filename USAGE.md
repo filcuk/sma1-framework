@@ -3411,8 +3411,9 @@ Editable data grid for collecting rows of typed values. Mount an empty `.tabular
 
 **Chrome**
 
-- Rename columns by clicking the header label (pointer cursor + “Click to edit” tooltip; Enter to commit, Escape to cancel); resting headers look like normal table headers until edited.
-- Column menu (chevron on the right of the name): **Type** group (text / number / logical; values are coerced) and **Column** group with **Remove**, **Add before**, and **Add after**. Only one column menu open at a time. Menus use fixed positioning so they are not clipped by the table scroll container.
+- Rename columns by clicking the header label (the whole name is selected; Enter to commit, Escape to cancel); resting headers look like normal table headers until edited.
+- Move columns by **holding** the header label and dragging; an accent line marks the drop position and Escape cancels. With a mouse or pen, dragging works without waiting for the hold; on touch, hold first (moving straight away scrolls). Keyboard: **Move left** / **Move right** in the column menu.
+- Column menu (chevron on the right of the name): **Type** group (text / number / logical; values are coerced) and **Column** group with **Remove**, **Move left**, **Move right**, **Add before**, and **Add after**. Only one column menu open at a time. Menus use fixed positioning so they are not clipped by the table scroll container.
 - Icon-only **add row** / **add column** (`plus`); **add row** sits in the leading chrome column under reset / move-row; **row remove** shares the trailing column with **add column** (header = add column, body = remove row). Adding a column focuses its header name (text selected, ready to rename); adding a row focuses the new row's first cell.
 - **Copy** (beside Fit/Overflow) copies the grid as Excel-friendly TSV (header + rows) for paste into spreadsheets.
 - **Paste** replaces the whole grid from the clipboard, sized exactly to the clipboard (columns labeled `Column 1`…`N`; types auto-detected).
@@ -3470,6 +3471,7 @@ grid?.addColumn({ label: "Notes", type: "text" });
 grid?.addColumn({ label: "Before qty" }, { index: 1 }); // insert at index
 grid?.removeRow("r1");
 grid?.moveRow("r1", { delta: -1 });
+grid?.moveColumn("qty", { delta: -1 }); // or { toIndex: 0 }
 grid?.removeColumn("qty");
 grid?.renameColumn("name", "Item");
 grid?.setColumnType("active", "text");
@@ -3484,9 +3486,9 @@ grid?.destroy();
 initTabularInputs(document); // all `.tabular-input` roots
 ```
 
-`data-tabular-input-disabled` mirrors the `disabled` option. `data-tabular-input-breakout` mirrors the `breakout` option (default on). `onChange` `source` values include `"input"`, `"add-row"`, `"remove-row"`, `"move-row"`, `"add-column"`, `"remove-column"`, `"rename"`, `"type-change"`, `"paste"`, `"reset"`, and `"api"`.
+`data-tabular-input-disabled` mirrors the `disabled` option. `data-tabular-input-breakout` mirrors the `breakout` option (default on). `onChange` `source` values include `"input"`, `"add-row"`, `"remove-row"`, `"move-row"`, `"add-column"`, `"remove-column"`, `"move-column"`, `"rename"`, `"type-change"`, `"paste"`, `"reset"`, and `"api"`.
 
-Icons used: `plus`, `delete` (reset), `remove` (row/column), `type-text`, `type-number`, `type-logical`, `chevron-down`, `fullscreen`, `fullscreen-exit`, `copy`, `paste`, `paste-special` — defined in [`app/utils/icons.js`](app/utils/icons.js).
+Icons used: `plus`, `delete` (reset), `remove` (row/column), `type-text`, `type-number`, `type-logical`, `chevron-up`, `chevron-down`, `chevron-left`, `chevron-right`, `fullscreen`, `fullscreen-exit`, `copy`, `paste`, `paste-special` — defined in [`app/utils/icons.js`](app/utils/icons.js).
 
 ### Page navigation
 

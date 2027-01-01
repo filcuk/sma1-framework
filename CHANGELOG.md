@@ -13,6 +13,11 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Maintainer release script `npm run release:framework -- <X.Y.Z|major|minor|patch> [--dry-run] [--date YYYY-MM-DD]` (plus `--suggest`): bumps `FRAMEWORK_VERSION` and `framework.lock.json`, moves `[Unreleased]` into a dated section with compare links, regenerates the manifest, and runs verify / lint / test. Never commits, tags, or pushes. The `release-framework` skill now runs it; `init-app` removes it from new forks.
 - Release workflow (`.github/workflows/release.yml`, framework repo only): pushing a `vX.Y.Z` tag checks it against `FRAMEWORK_VERSION`, the lock, and the CHANGELOG (`release:framework -- --check`), runs lint / test / verify, and creates the GitHub Release with the CHANGELOG section (`--notes`) plus GitHub's generated PR list.
 - Page navigation: `data-no-page-nav` on a heading leaves it out of the nav list while keeping its `id`, copy link, and title number.
+- Tabular input: reorder columns by holding a header label and dragging (Escape cancels), with **Move left** / **Move right** in the column menu, or with `moveColumn(columnId, { delta | toIndex })`. `onChange` reports `source: "move-column"`.
+
+### Changed
+
+- Tabular input: clicking a column name starts renaming on release instead of on press, and selects the whole name.
 
 ### Fixed
 

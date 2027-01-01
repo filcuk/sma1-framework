@@ -17,8 +17,11 @@
  *   })
  *
  * Layout: row delete on the right (trailing column); column menu (type +
- * remove) on the column label; Add column in the header after the last
+ * move / remove) on the column label; Add column in the header after the last
  * column; Add row in a footer row under the data.
+ *
+ * Header label: click renames; press-and-hold (or drag with a mouse / pen)
+ * picks the column up to reorder it. Escape cancels the drag.
  *
  * Width: when columns exceed the page body, the grid can break out
  * centered up to the canvas (viewport minus page padding). A Fit/Overflow
@@ -54,6 +57,13 @@ import { closeTooltip } from "./tooltip.js";
 const COLUMN_TYPES = new Set(["text", "number", "logical"]);
 const SIZE_PICKER_MAX_COLS = 8;
 const SIZE_PICKER_MAX_ROWS = 8;
+/** Press duration that picks a column up (touch must hold; a mouse can just drag). */
+const COLUMN_HOLD_MS = 300;
+/** Pointer travel (px) that turns a press into a drag. */
+const COLUMN_DRAG_THRESHOLD = 5;
+/** Distance (px) from the scroll edge that auto-scrolls during a drag. */
+const COLUMN_DRAG_EDGE = 40;
+const COLUMN_LABEL_TOOLTIP = "Click to rename, hold to move";
 const SIZE_PICKER_DEFAULT = { cols: 3, rows: 2 };
 
 const TYPE_OPTIONS = [
@@ -445,6 +455,20 @@ function normalizeRows(rows, columns, nextId) {
 }
 
 /**
+ * Final index for a dragged column: the number of other columns whose midpoint
+ * lies before the pointer.
+ * @param {{ left: number, right: number }[]} rects Header rects in column order
+ * @param {number} fromIndex
+ * @param {number} x Pointer x in the same coordinate space
+ * @returns {number}
+ */
+export function columnDropIndex(rects, fromIndex, x) {
+  return rects.filter(
+    (rect, index) => index !== fromIndex && (rect.left + rect.right) / 2 < x
+  ).length;
+}
+
+/**
  * @param {HTMLElement | null} rootEl
  */
 export function initTabularInput(
@@ -480,6 +504,8 @@ export function initTabularInput(
   const renameDrafts = new Map();
   /** @type {{ destroy: () => void }[]} */
   let typeMenus = [];
+  /** Ends the current header press / column drag without moving anything. */
+  let cancelColumnDrag = () => {};
 
   const wrapEl = document.createElement("div");
   wrapEl.className = "table-wrap tabular-input-wrap";
@@ -1080,6 +1106,180 @@ export function initTabularInput(
   /**
    * @param {Column} column
    */
+  /**
+   * Click-to-rename and hold / drag-to-move on a header label. The press does
+   * not focus the field, so a drag never opens the rename state.
+   * @param {HTMLInputElement} labelInput
+   * @param {Column} column
+   */
+  function bindColumnDrag(labelInput, column) {
+    let suppressClick = false;
+
+    labelInput.addEventListener("mousedown", (event) => {
+      if (event.button === 0 && document.activeElement !== labelInput) {
+        event.preventDefault();
+      }
+    });
+
+    labelInput.addEventListener("click", () => {
+      if (suppressClick) {
+        suppressClick = false;
+        return;
+      }
+      if (document.activeElement === labelInput) return;
+      labelInput.focus();
+      labelInput.select();
+    });
+
+    labelInput.addEventListener("pointerdown", (event) => {
+      suppressClick = false;
+      if (!event.isPrimary || event.button !== 0) return;
+      // While renaming, the pointer places the caret and selects text.
+      if (isDisabled || document.activeElement === labelInput) return;
+      cancelColumnDrag();
+      if (columns.length < 2) return;
+
+      const { pointerId, clientX: startX, clientY: startY } = event;
+      const isTouch = event.pointerType === "touch";
+      const fromIndex = columns.findIndex((col) => col.id === column.id);
+      if (fromIndex < 0) return;
+      let pointerX = startX;
+      let held = false;
+      let dragging = false;
+      let toIndex = fromIndex;
+      let scrollFrame = 0;
+      /** @type {HTMLElement | null} */
+      let indicatorEl = null;
+
+      const headers = /** @type {HTMLElement[]} */ ([
+        ...theadEl.querySelectorAll(".tabular-input-col-header"),
+      ]);
+      const columnCells = [
+        headers[fromIndex],
+        ...[...tbodyEl.querySelectorAll("tr[data-row-id]")].map(
+          // +1: leading row-move cell
+          (tr) => tr.children[fromIndex + 1]
+        ),
+      ];
+
+      function setLifted(on) {
+        for (const cell of columnCells) {
+          cell?.classList.toggle("is-column-lifted", on);
+        }
+      }
+
+      function updateDropTarget() {
+        const rects = headers.map((th) => th.getBoundingClientRect());
+        toIndex = columnDropIndex(rects, fromIndex, pointerX);
+        if (!indicatorEl) return;
+        setHidden(indicatorEl, toIndex === fromIndex);
+        const edge =
+          toIndex > fromIndex ? rects[toIndex].right : rects[toIndex].left;
+        const wrapRect = wrapEl.getBoundingClientRect();
+        indicatorEl.style.left = `${
+          edge - wrapRect.left - wrapEl.clientLeft + wrapEl.scrollLeft
+        }px`;
+      }
+
+      function autoScroll() {
+        const rect = wrapEl.getBoundingClientRect();
+        const before = wrapEl.scrollLeft;
+        if (pointerX < rect.left + COLUMN_DRAG_EDGE) wrapEl.scrollLeft -= 8;
+        else if (pointerX > rect.right - COLUMN_DRAG_EDGE) wrapEl.scrollLeft += 8;
+        if (wrapEl.scrollLeft !== before) updateDropTarget();
+        scrollFrame = requestAnimationFrame(autoScroll);
+      }
+
+      function hold() {
+        held = true;
+        closeTooltip();
+        setLifted(true);
+      }
+
+      function startDrag() {
+        // Commit a rename / number draft elsewhere in the grid first.
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && rootEl.contains(active)) active.blur();
+        if (!held) hold();
+        dragging = true;
+        rootEl.classList.add("tabular-input--moving-column");
+        indicatorEl = document.createElement("div");
+        indicatorEl.className = "tabular-input-drop-indicator";
+        wrapEl.append(indicatorEl);
+        scrollFrame = requestAnimationFrame(autoScroll);
+      }
+
+      function end() {
+        clearTimeout(holdTimer);
+        cancelAnimationFrame(scrollFrame);
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", end);
+        labelInput.removeEventListener("touchmove", onTouchMove);
+        labelInput.removeEventListener("contextmenu", onContextMenu);
+        removeEscape();
+        setLifted(false);
+        indicatorEl?.remove();
+        rootEl.classList.remove("tabular-input--moving-column");
+        cancelColumnDrag = () => {};
+      }
+
+      /** @param {PointerEvent} moveEvent */
+      function onMove(moveEvent) {
+        if (moveEvent.pointerId !== pointerId) return;
+        pointerX = moveEvent.clientX;
+        if (!dragging) {
+          const travel = Math.hypot(pointerX - startX, moveEvent.clientY - startY);
+          if (travel < COLUMN_DRAG_THRESHOLD) return;
+          if (isTouch && !held) {
+            end(); // moving before the hold is a scroll
+            return;
+          }
+          startDrag();
+        }
+        updateDropTarget();
+      }
+
+      /** @param {PointerEvent} upEvent */
+      function onUp(upEvent) {
+        if (upEvent.pointerId !== pointerId) return;
+        const moved = dragging;
+        const target = toIndex;
+        end();
+        if (!moved) return; // plain (or slow) click: the click handler renames
+        suppressClick = true;
+        moveColumn(column.id, { toIndex: target, source: "move-column" });
+      }
+
+      /** Keep the page from scrolling once the column is picked up. */
+      function onTouchMove(touchEvent) {
+        if (held && touchEvent.cancelable) touchEvent.preventDefault();
+      }
+
+      /** Long-press would otherwise open the browser menu on touch. */
+      function onContextMenu(menuEvent) {
+        if (isTouch || dragging) menuEvent.preventDefault();
+      }
+
+      const holdTimer = setTimeout(hold, COLUMN_HOLD_MS);
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", end);
+      labelInput.addEventListener("touchmove", onTouchMove, { passive: false });
+      labelInput.addEventListener("contextmenu", onContextMenu);
+      const removeEscape = onDocumentEscape(
+        () => {
+          if (!held) return false;
+          suppressClick = true;
+          end();
+          return true;
+        },
+        { priority: 120 }
+      );
+      cancelColumnDrag = end;
+    });
+  }
+
   function createHeaderCell(column) {
     const th = document.createElement("th");
     th.scope = "col";
@@ -1096,8 +1296,10 @@ export function initTabularInput(
     labelInput.dataset.tabularInputRename = "";
     labelInput.dataset.columnId = column.id;
     if (!isDisabled) {
-      labelInput.dataset.tooltip = "Select to edit";
+      labelInput.dataset.tooltip = COLUMN_LABEL_TOOLTIP;
     }
+
+    bindColumnDrag(labelInput, column);
 
     const field = document.createElement("div");
     field.className = "tabular-input-col-field";
@@ -1126,7 +1328,7 @@ export function initTabularInput(
     labelInput.addEventListener("blur", () => {
       field.classList.remove("is-editing");
       if (!isDisabled) {
-        labelInput.dataset.tooltip = "Select to edit";
+        labelInput.dataset.tooltip = COLUMN_LABEL_TOOLTIP;
       }
       if (isDisabled) return;
       const previous = renameDrafts.get(column.id) ?? column.label;
@@ -1218,8 +1420,11 @@ export function initTabularInput(
     columnGroupLi.append(columnGroup);
     typeMenu.append(columnGroupLi);
 
+    const columnIndex = columns.indexOf(column);
     for (const [value, text, iconId] of [
       ["remove-column", "Remove", "remove"],
+      ["move-column-left", "Move left", "chevron-left"],
+      ["move-column-right", "Move right", "chevron-right"],
       ["add-column-before", "Add before", "plus"],
       ["add-column-after", "Add after", "plus"],
     ]) {
@@ -1235,6 +1440,9 @@ export function initTabularInput(
         item.dataset.tabularInputRemoveColumn = "";
         item.setAttribute("aria-label", `Delete column ${column.label}`);
       }
+      item.disabled =
+        (value === "move-column-left" && columnIndex === 0) ||
+        (value === "move-column-right" && columnIndex === columns.length - 1);
       item.append(
         createIcon(iconId, { className: "tabular-input-type-item-icon" })
       );
@@ -1261,6 +1469,19 @@ export function initTabularInput(
         if (isDisabled) return;
         if (value === "remove-column") {
           removeColumn(column.id, { source: "remove-column" });
+          return;
+        }
+        if (value === "move-column-left" || value === "move-column-right") {
+          moveColumn(column.id, {
+            delta: value === "move-column-left" ? -1 : 1,
+            source: "move-column",
+          });
+          // The header was rebuilt; keep focus so the move can be repeated.
+          theadEl
+            .querySelector(
+              `.tabular-input-type-trigger[data-column-id="${CSS.escape(column.id)}"]`
+            )
+            ?.focus();
           return;
         }
         if (value === "add-column-before" || value === "add-column-after") {
@@ -1418,6 +1639,7 @@ export function initTabularInput(
   }
 
   function render() {
+    cancelColumnDrag();
     closeTooltip();
     for (const menu of typeMenus) menu.destroy();
     typeMenus = [];
@@ -1615,6 +1837,34 @@ export function initTabularInput(
     if (emitEvent) {
       emit(source);
       announce(`Column ${column.label} deleted`);
+    }
+  }
+
+  function moveColumn(
+    columnId,
+    { delta = 0, toIndex, emitEvent = true, source = "move-column" } = {}
+  ) {
+    if (isDisabled) return;
+    const fromIndex = columns.findIndex((col) => col.id === columnId);
+    if (fromIndex < 0) return;
+    const targetIndex =
+      typeof toIndex === "number" ? toIndex : fromIndex + Number(delta);
+    if (
+      !Number.isInteger(targetIndex) ||
+      targetIndex < 0 ||
+      targetIndex >= columns.length ||
+      targetIndex === fromIndex
+    ) {
+      return;
+    }
+    const next = columns.slice();
+    const [column] = next.splice(fromIndex, 1);
+    next.splice(targetIndex, 0, column);
+    columns = next;
+    render();
+    if (emitEvent) {
+      emit(source);
+      announce(`Column ${column.label} moved to position ${targetIndex + 1}`);
     }
   }
 
@@ -2280,6 +2530,9 @@ export function initTabularInput(
         source: options?.source ?? "api",
       });
     },
+    moveColumn(columnId, options) {
+      moveColumn(columnId, { ...options, source: options?.source ?? "api" });
+    },
     renameColumn(columnId, label, options) {
       renameColumn(columnId, label, {
         ...options,
@@ -2312,6 +2565,7 @@ export function initTabularInput(
       return breakoutEnabled;
     },
     destroy() {
+      cancelColumnDrag();
       for (const menu of typeMenus) menu.destroy();
       typeMenus = [];
       if (breakoutSyncFrame !== null) {

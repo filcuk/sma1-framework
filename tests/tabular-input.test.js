@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  columnDropIndex,
   parseColumnType,
   coerceCellValue,
   defaultValueForType,
@@ -22,6 +23,22 @@ test("parseColumnType accepts known types and defaults unknown to text", () => {
   assert.equal(parseColumnType("date"), "text");
   assert.equal(parseColumnType(""), "text");
   assert.equal(parseColumnType(undefined), "text");
+});
+
+test("columnDropIndex counts the other columns left of the pointer", () => {
+  // Uneven widths: midpoints 50, 200, 320
+  const rects = [
+    { left: 0, right: 100 },
+    { left: 100, right: 300 },
+    { left: 300, right: 340 },
+  ];
+  assert.equal(columnDropIndex(rects, 0, 60), 0);
+  assert.equal(columnDropIndex(rects, 0, 210), 1);
+  assert.equal(columnDropIndex(rects, 0, 999), 2);
+  assert.equal(columnDropIndex(rects, 2, 210), 2);
+  assert.equal(columnDropIndex(rects, 2, 190), 1);
+  assert.equal(columnDropIndex(rects, 2, -50), 0);
+  assert.equal(columnDropIndex(rects, 1, 150), 1);
 });
 
 test("defaultValueForType matches each column type", () => {

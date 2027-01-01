@@ -52,6 +52,7 @@
 }
 
 .tabular-input-wrap {
+  position: relative;
   max-width: 100%;
 }
 
@@ -112,6 +113,35 @@
 
 .tabular-input-col-field.is-editing .tabular-input-col-label {
   cursor: text;
+}
+
+/* Hold / drag a header label to reorder columns. */
+.tabular-input-col-field:not(.is-editing) .tabular-input-col-label {
+  -webkit-touch-callout: none;
+}
+
+.tabular-input .table .is-column-lifted {
+  background: color-mix(in srgb, var(--accent) var(--control-selected-mix), var(--surface));
+}
+
+.tabular-input--moving-column .tabular-input-table {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.tabular-input--moving-column .tabular-input-table * {
+  pointer-events: none;
+}
+
+.tabular-input-drop-indicator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
 }
 
 .tabular-input-col-label:focus {
