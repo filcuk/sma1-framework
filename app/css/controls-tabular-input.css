@@ -130,6 +130,7 @@
 }
 
 .tabular-input-column-frame,
+.tabular-input-range-frame,
 .tabular-input-table tr[data-row-id] > td::before {
   position: absolute;
   border: 0 solid var(--accent);
@@ -139,7 +140,8 @@
   transition: opacity var(--control-hover-ms) ease-out;
 }
 
-.tabular-input-column-frame {
+.tabular-input-column-frame,
+.tabular-input-range-frame {
   border-width: 1px;
   border-radius: 6px;
 }
@@ -168,6 +170,7 @@
 }
 
 .tabular-input-column-frame:is(.is-hovered, .is-menu-open, .is-lifted),
+.tabular-input-range-frame.is-visible,
 .tabular-input-table tr[data-row-id]:is(:hover, .is-lifted) > td::before {
   opacity: 1;
   transition-duration: 0s;
@@ -176,6 +179,34 @@
 .tabular-input-column-frame.is-lifted,
 .tabular-input-table tr[data-row-id].is-lifted > td::before {
   background: color-mix(in srgb, var(--accent) var(--control-press-mix), transparent);
+}
+
+/* Selected cell range: one outer border, tinted cells (standard selection). */
+.tabular-input-range-frame {
+  background: color-mix(in srgb, var(--accent) var(--control-selected-mix), transparent);
+  transition: none;
+}
+
+.tabular-input-table .is-range-selected > :is(.tabular-input-cell, .tabular-input-logical) {
+  background: color-mix(in srgb, var(--accent) var(--control-selected-mix), var(--input-bg));
+}
+
+/* The cells are the selection: hide the caret and any native text selection. */
+.tabular-input--has-range .tabular-input-cell {
+  caret-color: transparent;
+}
+
+.tabular-input--has-range .tabular-input-cell::selection {
+  background: transparent;
+  color: inherit;
+}
+
+.tabular-input--selecting .tabular-input-table {
+  user-select: none;
+}
+
+.tabular-input--selecting .tabular-input-table tr[data-row-id]:hover > td::before {
+  opacity: 0;
 }
 
 /* Replace the base table's full-bleed row hover. */

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   reorderDropIndex,
+  spanIndexAt,
   parseColumnType,
   coerceCellValue,
   defaultValueForType,
@@ -42,6 +43,30 @@ test("reorderDropIndex counts the other items before the pointer", () => {
   assert.equal(reorderDropIndex(spans, 2, 190), 1);
   assert.equal(reorderDropIndex(spans, 2, -50), 0);
   assert.equal(reorderDropIndex(spans, 1, 150), 1);
+});
+
+test("spanIndexAt finds the span under a position and clamps outside", () => {
+  const spans = [
+    { start: 10, end: 50 },
+    { start: 50, end: 90 },
+    { start: 90, end: 200 },
+  ];
+  assert.equal(spanIndexAt(spans, -5), 0);
+  assert.equal(spanIndexAt(spans, 49), 0);
+  assert.equal(spanIndexAt(spans, 50), 1);
+  assert.equal(spanIndexAt(spans, 999), 2);
+});
+
+test("formatClipboardTable can leave out the header row", () => {
+  const columns = [
+    { id: "a", label: "A", type: "text" },
+    { id: "b", label: "B", type: "logical" },
+  ];
+  const rows = [{ id: "r1", cells: { a: "x\ty", b: true } }];
+  assert.equal(
+    formatClipboardTable(columns, rows, { includeHeader: false }),
+    '"x\ty"\ttrue'
+  );
 });
 
 test("defaultValueForType matches each column type", () => {

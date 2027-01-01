@@ -3415,12 +3415,18 @@ Editable data grid for collecting rows of typed values. Mount an empty `.tabular
 - Move columns by **holding** the header label and dragging; an accent line marks the drop position and Escape cancels. With a mouse or pen, dragging works without waiting for the hold; on touch, hold first (moving straight away scrolls). Keyboard: **Move left** / **Move right** in the column menu.
 - Column menu (chevron on the right of the name): **Type** group (text / number / logical / auto; values are coerced) and **Column** group with **Add left** / **Add right**, **Move left** / **Move right**, and **Remove**, laid out as a two-column grid (arrow keys move in both directions). Only one column menu open at a time. Menus use fixed positioning so they are not clipped by the table scroll container.
 - Icon-only **add row** / **add column** (`plus`); **add row** sits in the leading chrome column under reset / move-row; the trailing column holds **add column** in the header and, per row, a split control: **remove** on top, **add row below** underneath. Adding a column focuses its header name (text selected, ready to rename); adding a row focuses the new row's first cell.
-- **Copy** (beside Fit/Overflow) copies the grid as Excel-friendly TSV (header + rows) for paste into spreadsheets.
+- **Copy** (beside Fit/Overflow) copies the grid as Excel-friendly TSV (header + rows) for paste into spreadsheets, or only the selected cells when there is a cell selection.
 - **Paste** replaces the whole grid from the clipboard, sized exactly to the clipboard (columns labeled `Column 1`…`N`, type `auto`).
 - **Paste with Headers** same as Paste, but the first clipboard row becomes column labels and the remaining rows are data.
 - Leading column: header **reset** (`delete`); body rows get a square **up/down split** control to shift the row (`chevron-up` / `chevron-down`). First/last row disables the blocked direction. **Hold** the control and drag to move the row anywhere, with the same drop line, Escape, and mouse / touch behaviour as columns; the page scrolls near the top and bottom edges.
 - Header **reset** opens a size-picker popover next to the button (up to **8×8**); choosing a size replaces the table with a blank text-column grid. Programmatic `reset({ columnCount, rowCount })` skips the picker (defaults to **3×2**).
 - Icon chrome uses `data-tooltip` (add/remove row, add row below, add column, reset, column menu trigger). Requires `initTooltips()` via `initShell()`.
+
+**Selecting cells**
+
+- Drag from one cell into another to select an area (mouse / pen; dragging inside one cell still selects its text). **Shift+click** selects from the focused cell, and **Shift+arrows** extend the selection once the caret is at the edge of its text.
+- **Ctrl+C** (**⌘C**) or the **Copy** button copies just the selected cells as TSV, without headers. A table paste starts at the top-left selected cell.
+- Escape, a press elsewhere, or any editing key clears the selection; typing goes to the cell where it started.
 
 **Auto type**
 

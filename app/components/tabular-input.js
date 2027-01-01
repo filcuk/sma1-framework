@@ -24,6 +24,9 @@
  * picks the column up to reorder it. The leading up / down control does the
  * same for rows: click shifts by one, hold / drag moves. Escape cancels.
  *
+ * Cell range: drag from one cell into another (or Shift+click / Shift+arrows)
+ * to select an area; Ctrl/Cmd+C and the Copy button then copy just that area.
+ *
  * Width: when columns exceed the page body, the grid can break out
  * centered up to the canvas (viewport minus page padding). A Fit/Overflow
  * toggle beside add-row appears only while overflowing so the user can
@@ -52,6 +55,7 @@ import {
 import { closeTooltip } from "./tooltip.js";
 
 /** @typedef {"text" | "number" | "logical"} ColumnType */
+/** @typedef {{ row: number, col: number }} CellPos */
 /**
  * `type` is what the user / app chose; `resolvedType` is the concrete type of
  * the values (the detected one for `"auto"`, otherwise equal to `type`).
@@ -387,9 +391,14 @@ function escapeTsvCell(value) {
  * Serialize columns + rows to Excel-friendly TSV (header row + data).
  * @param {Column[]} columns
  * @param {Row[]} rows
+ * @param {{ includeHeader?: boolean }} [options]
  * @returns {string}
  */
-export function formatClipboardTable(columns, rows) {
+export function formatClipboardTable(
+  columns,
+  rows,
+  { includeHeader = true } = {}
+) {
   const cols = Array.isArray(columns) ? columns : [];
   const dataRows = Array.isArray(rows) ? rows : [];
   if (!cols.length) return "";
@@ -400,7 +409,7 @@ export function formatClipboardTable(columns, rows) {
       escapeTsvCell(formatCellForClipboard(row?.cells?.[col.id], col.type))
     )
   );
-  return [header, ...body].map((line) => line.join("\t")).join("\n");
+  return (includeHeader ? [header, ...body] : body).map((line) => line.join("\t")).join("\n");
 }
 
 /**
@@ -546,6 +555,32 @@ export function reorderDropIndex(spans, fromIndex, pos) {
 }
 
 /**
+ * Index of the span under a position, clamped to the first / last one.
+ * @param {{ start: number, end: number }[]} spans Item extents in order
+ * @param {number} pos
+ * @returns {number}
+ */
+export function spanIndexAt(spans, pos) {
+  let index = 0;
+  spans.forEach(({ start }, i) => {
+    if (start <= pos) index = i;
+  });
+  return index;
+}
+
+/**
+ * Auto-scroll step (px per frame) for a pointer near either end of a viewport.
+ * @param {number} pos
+ * @param {number} min
+ * @param {number} max
+ */
+function edgeScrollStep(pos, min, max) {
+  if (pos < min + REORDER_EDGE) return -8;
+  if (pos > max - REORDER_EDGE) return 8;
+  return 0;
+}
+
+/**
  * @param {HTMLElement | null} rootEl
  */
 export function initTabularInput(
@@ -581,10 +616,23 @@ export function initTabularInput(
   const renameDrafts = new Map();
   /** Type each column's cells are currently drawn as. @type {Map<string, ColumnType>} */
   const shownTypes = new Map();
+  /** True while cells are replaced: a removed field's blur must not write back. */
+  let isRebuilding = false;
   /** Pending auto-type display updates. @type {Set<ReturnType<typeof setTimeout>>} */
   const typeSyncTimers = new Set();
   /** @type {{ destroy: () => void }[]} */
   let typeMenus = [];
+  /**
+   * Selected cell range (row / column indexes); `anchor` keeps focus.
+   * @type {{ anchor: CellPos, head: CellPos } | null}
+   */
+  let cellRange = null;
+  /** Ends the current cell-range drag. */
+  let cancelRangeDrag = () => {};
+  /** Removes the document listeners that live as long as a range. */
+  let removeRangeListeners = () => {};
+  /** Set while the click that ends a range drag is due. */
+  let suppressRangeClick = false;
   /** Header whose column menu is open; its column stays framed. @type {HTMLElement | null} */
   let menuHeaderEl = null;
   /** Header under a mouse / pen pointer. @type {HTMLElement | null} */
@@ -605,7 +653,11 @@ export function initTabularInput(
   const columnFrameEl = document.createElement("div");
   columnFrameEl.className = "tabular-input-column-frame";
   columnFrameEl.setAttribute("aria-hidden", "true");
-  wrapEl.append(columnFrameEl, tableEl);
+  /** Outline and tint behind a selected cell range. */
+  const rangeFrameEl = document.createElement("div");
+  rangeFrameEl.className = "tabular-input-range-frame";
+  rangeFrameEl.setAttribute("aria-hidden", "true");
+  wrapEl.append(columnFrameEl, rangeFrameEl, tableEl);
 
   const breakoutBtn = document.createElement("button");
   breakoutBtn.type = "button";
@@ -1193,6 +1245,7 @@ export function initTabularInput(
     breakoutSyncFrame = requestAnimationFrame(() => {
       syncBreakoutLayout();
       if (menuHeaderEl) setColumnFrame(menuHeaderEl, "is-menu-open", true);
+      if (cellRange) drawCellRange();
     });
   }
 
@@ -1320,6 +1373,7 @@ export function initTabularInput(
     });
 
     input.addEventListener("blur", () => {
+      if (isRebuilding) return;
       if (column.type === "auto") scheduleShownTypeSync(column, input);
       if (isDisabled || column.type !== "number") return;
       const next = coerceCellValue(input.value, "number");
@@ -1374,6 +1428,19 @@ export function initTabularInput(
   }
 
   /**
+   * Place a frame over a viewport rectangle.
+   * @param {HTMLElement} frameEl
+   * @param {{ left: number, top: number, right: number, bottom: number }} rect
+   */
+  function placeFrame(frameEl, { left, top, right, bottom }) {
+    const origin = wrapContentOrigin();
+    frameEl.style.left = `${left - origin.x}px`;
+    frameEl.style.top = `${top - origin.y}px`;
+    frameEl.style.width = `${right - left}px`;
+    frameEl.style.height = `${bottom - top}px`;
+  }
+
+  /**
    * Toggle a column frame state.
    * @param {HTMLElement} th
    * @param {"is-hovered" | "is-menu-open" | "is-lifted"} state
@@ -1381,14 +1448,338 @@ export function initTabularInput(
    */
   function setColumnFrame(th, state, on) {
     if (on) {
-      const rect = th.getBoundingClientRect();
-      const origin = wrapContentOrigin();
-      columnFrameEl.style.left = `${rect.left - origin.x}px`;
-      columnFrameEl.style.top = `${rect.top - origin.y}px`;
-      columnFrameEl.style.width = `${rect.width}px`;
-      columnFrameEl.style.height = `${columnBottom() - rect.top}px`;
+      const { left, top, right } = th.getBoundingClientRect();
+      placeFrame(columnFrameEl, { left, top, right, bottom: columnBottom() });
     }
     columnFrameEl.classList.toggle(state, on);
+  }
+
+  /** Data cell `<td>` at a position. */
+  function dataCellAt({ row, col }) {
+    // +1: leading row-move cell
+    const td = tbodyEl.querySelectorAll("tr[data-row-id]")[row]?.children[col + 1];
+    return td instanceof HTMLElement ? td : null;
+  }
+
+  /** Focusable control of a data cell. */
+  function dataControlAt(pos) {
+    const control = dataCellAt(pos)?.querySelector("[data-tabular-input-cell]");
+    return control instanceof HTMLElement ? control : null;
+  }
+
+  /**
+   * Position of the data cell containing an element.
+   * @param {EventTarget | null} target
+   * @returns {CellPos | null}
+   */
+  function cellPosOf(target) {
+    const td = target instanceof Element ? target.closest("td") : null;
+    const control = td?.querySelector("[data-tabular-input-cell]");
+    if (!(control instanceof HTMLElement) || !tbodyEl.contains(td)) return null;
+    const row = rows.findIndex(({ id }) => id === control.dataset.rowId);
+    const col = columns.findIndex(({ id }) => id === control.dataset.columnId);
+    return row < 0 || col < 0 ? null : { row, col };
+  }
+
+  /** Normalised bounds of the selected range. */
+  function rangeBounds() {
+    if (!cellRange) return null;
+    const { anchor, head } = cellRange;
+    return {
+      top: Math.min(anchor.row, head.row),
+      bottom: Math.max(anchor.row, head.row),
+      left: Math.min(anchor.col, head.col),
+      right: Math.max(anchor.col, head.col),
+    };
+  }
+
+  function drawCellRange() {
+    const bounds = rangeBounds();
+    for (const td of tbodyEl.querySelectorAll(".is-range-selected")) {
+      td.classList.remove("is-range-selected");
+    }
+    rangeFrameEl.classList.toggle("is-visible", Boolean(bounds));
+    rootEl.classList.toggle("tabular-input--has-range", Boolean(bounds));
+    if (!bounds) return;
+    for (let row = bounds.top; row <= bounds.bottom; row += 1) {
+      for (let col = bounds.left; col <= bounds.right; col += 1) {
+        dataCellAt({ row, col })?.classList.add("is-range-selected");
+      }
+    }
+    const first = dataCellAt({ row: bounds.top, col: bounds.left });
+    const last = dataCellAt({ row: bounds.bottom, col: bounds.right });
+    if (!first || !last) return;
+    const { left, top } = first.getBoundingClientRect();
+    const { right, bottom } = last.getBoundingClientRect();
+    placeFrame(rangeFrameEl, { left, top, right, bottom });
+  }
+
+  function syncCopyButtonHint() {
+    copyBtn.setAttribute("aria-label", cellRange ? "Copy selected cells" : "Copy table");
+    copyBtn.dataset.tooltip = cellRange
+      ? "Copy selected cells"
+      : "Copy in tabular format";
+  }
+
+  /** TSV of the selected range (no header row). */
+  function rangeClipboardText() {
+    const bounds = rangeBounds();
+    if (!bounds) return "";
+    return formatClipboardTable(
+      columns.slice(bounds.left, bounds.right + 1),
+      rows.slice(bounds.top, bounds.bottom + 1),
+      { includeHeader: false }
+    );
+  }
+
+  function announceCellRange() {
+    const bounds = rangeBounds();
+    if (!bounds) return;
+    const rowCount = bounds.bottom - bounds.top + 1;
+    const colCount = bounds.right - bounds.left + 1;
+    announce(`${rowCount} by ${colCount} cells selected`);
+  }
+
+  function clearCellRange() {
+    cancelRangeDrag();
+    if (!cellRange) return;
+    cellRange = null;
+    removeRangeListeners();
+    drawCellRange();
+    syncCopyButtonHint();
+  }
+
+  /**
+   * @param {CellPos} anchor
+   * @param {CellPos} head
+   */
+  function setCellRange(anchor, head) {
+    const isNew = !cellRange;
+    cellRange = { anchor, head };
+    if (isNew) {
+      closeTooltip();
+      addRangeListeners();
+      syncCopyButtonHint();
+    }
+    drawCellRange();
+  }
+
+  function addRangeListeners() {
+    /** @param {ClipboardEvent} event */
+    function onCopy(event) {
+      if (!cellRange || !event.clipboardData) return;
+      event.clipboardData.setData("text/plain", rangeClipboardText());
+      event.preventDefault();
+      announce("Selected cells copied");
+    }
+    /** Presses inside the grid are handled by `onRangePointerDown`. */
+    function onOutsidePointerDown(event) {
+      if (!rootEl.contains(event.target)) clearCellRange();
+    }
+    // On `document`: with a toggle focused, `copy` may target the body.
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("pointerdown", onOutsidePointerDown, true);
+    const removeEscape = onDocumentEscape(
+      () => {
+        if (!cellRange) return false;
+        clearCellRange();
+        return true;
+      },
+      { priority: 120 }
+    );
+    removeRangeListeners = () => {
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("pointerdown", onOutsidePointerDown, true);
+      removeEscape();
+      removeRangeListeners = () => {};
+    };
+  }
+
+  /**
+   * Start (or with Shift, extend) a cell range. Dragging within one cell stays
+   * native text selection; crossing into another cell selects cells.
+   * @param {PointerEvent} event
+   */
+  function onRangePointerDown(event) {
+    suppressRangeClick = false;
+    if (isDisabled || !event.isPrimary || event.button !== 0) return;
+    // Copy acts on the range, so pressing it must not clear it.
+    if (event.target instanceof Node && copyBtn.contains(event.target)) return;
+    const pressed = cellPosOf(event.target);
+    const extendFrom = event.shiftKey
+      ? (cellRange?.anchor ?? cellPosOf(document.activeElement))
+      : null;
+    if (!pressed || !extendFrom) clearCellRange();
+    // Touch drags scroll the page.
+    if (!pressed || event.pointerType === "touch") return;
+
+    cancelRangeDrag();
+    const anchor = extendFrom ?? pressed;
+    const { pointerId } = event;
+    let pointerX = event.clientX;
+    let pointerY = event.clientY;
+    let selecting = false;
+    let scrollFrame = 0;
+
+    function update() {
+      const colSpans = columns.map((_, col) => {
+        const rect = dataCellAt({ row: 0, col })?.getBoundingClientRect();
+        return { start: rect?.left ?? 0, end: rect?.right ?? 0 };
+      });
+      const rowSpans = [...tbodyEl.querySelectorAll("tr[data-row-id]")].map((tr) => {
+        const rect = tr.getBoundingClientRect();
+        return { start: rect.top, end: rect.bottom };
+      });
+      const head = {
+        row: spanIndexAt(rowSpans, pointerY),
+        col: spanIndexAt(colSpans, pointerX),
+      };
+      if (!selecting) {
+        if (head.row === anchor.row && head.col === anchor.col) {
+          if (cellRange) clearCellRange(); // Shift+click back on the start
+          return;
+        }
+        begin();
+      }
+      const current = cellRange?.head;
+      if (current?.row === head.row && current?.col === head.col) return;
+      setCellRange(anchor, head);
+    }
+
+    function autoScroll() {
+      const rect = wrapEl.getBoundingClientRect();
+      const stepX = edgeScrollStep(pointerX, rect.left, rect.right);
+      const stepY = edgeScrollStep(pointerY, 0, window.innerHeight);
+      if (stepX) wrapEl.scrollLeft += stepX;
+      if (stepY) window.scrollBy({ top: stepY, behavior: "instant" });
+      if (stepX || stepY) update();
+      scrollFrame = requestAnimationFrame(autoScroll);
+    }
+
+    function begin() {
+      selecting = true;
+      rootEl.classList.add("tabular-input--selecting");
+      // Toggles do not take focus on press everywhere.
+      dataControlAt(anchor)?.focus({ preventScroll: true });
+      scrollFrame = requestAnimationFrame(autoScroll);
+    }
+
+    function end() {
+      cancelAnimationFrame(scrollFrame);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      rootEl.removeEventListener("dragstart", onDragStart);
+      rootEl.classList.remove("tabular-input--selecting");
+      cancelRangeDrag = () => {};
+    }
+
+    /** @param {PointerEvent} moveEvent */
+    function onMove(moveEvent) {
+      if (moveEvent.pointerId !== pointerId) return;
+      pointerX = moveEvent.clientX;
+      pointerY = moveEvent.clientY;
+      update();
+    }
+
+    /** @param {PointerEvent} upEvent */
+    function onUp(upEvent) {
+      if (upEvent.pointerId !== pointerId) return;
+      const selected = selecting;
+      end();
+      if (!selected) return;
+      // The click ending a selection must not flip a toggle.
+      suppressRangeClick = true;
+      const control = dataControlAt(anchor);
+      if (
+        control instanceof HTMLInputElement ||
+        control instanceof HTMLTextAreaElement
+      ) {
+        // Drop the text selection the drag made in the first cell.
+        control.setSelectionRange(control.value.length, control.value.length);
+      }
+      const { head } = cellRange ?? {};
+      if (head?.row === anchor.row && head?.col === anchor.col) clearCellRange();
+      else announceCellRange();
+    }
+
+    /** @param {PointerEvent} cancelEvent */
+    function onCancel(cancelEvent) {
+      if (cancelEvent.pointerId === pointerId) end();
+    }
+
+    /** Already selected text would start a native text drag instead. */
+    function onDragStart(dragEvent) {
+      dragEvent.preventDefault();
+    }
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    rootEl.addEventListener("dragstart", onDragStart);
+    cancelRangeDrag = end;
+    if (extendFrom) update();
+  }
+
+  /** Shift+press extends the range; keep focus and text selection as they are. */
+  function onRangeMouseDown(event) {
+    if (event.shiftKey && cellRange && cellPosOf(event.target)) {
+      event.preventDefault();
+    }
+  }
+
+  /** @param {MouseEvent} event */
+  function onRangeClick(event) {
+    if (!suppressRangeClick || event.detail === 0) return;
+    suppressRangeClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  /**
+   * Extend the range with Shift+arrows. In a text field, Shift+arrows keep
+   * selecting text until they reach its edge.
+   * @param {KeyboardEvent} event
+   * @returns {boolean} Whether the key was used
+   */
+  function extendRangeByKey(event) {
+    const active = document.activeElement;
+    const from = cellRange?.head ?? cellPosOf(active);
+    if (!from) return false;
+    if (
+      !cellRange &&
+      (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement)
+    ) {
+      const start = active.selectionStart ?? 0;
+      const end = active.selectionEnd ?? 0;
+      const caret = active.selectionDirection === "backward" ? start : end;
+      const { value } = active;
+      if (
+        (event.key === "ArrowLeft" && caret > 0) ||
+        (event.key === "ArrowRight" && caret < value.length) ||
+        (event.key === "ArrowUp" && value.slice(0, caret).includes("\n")) ||
+        (event.key === "ArrowDown" && value.slice(caret).includes("\n"))
+      ) {
+        return false;
+      }
+    }
+    const anchor = cellRange?.anchor ?? from;
+    const clamp = (value, count) => Math.max(0, Math.min(value, count - 1));
+    const stepX = { ArrowLeft: -1, ArrowRight: 1 }[event.key] ?? 0;
+    const stepY = { ArrowUp: -1, ArrowDown: 1 }[event.key] ?? 0;
+    const head = {
+      row: clamp(from.row + stepY, rows.length),
+      col: clamp(from.col + stepX, columns.length),
+    };
+    event.preventDefault();
+    if (head.row === anchor.row && head.col === anchor.col) {
+      clearCellRange();
+      return true;
+    }
+    setCellRange(anchor, head);
+    dataCellAt(head)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    announceCellRange();
+    return true;
   }
 
   /**
@@ -1469,12 +1860,7 @@ export function initTabularInput(
         const rect = wrapEl.getBoundingClientRect();
         const min = isColumn ? rect.left : 0;
         const max = isColumn ? rect.right : window.innerHeight;
-        const step =
-          pointerPos < min + REORDER_EDGE
-            ? -8
-            : pointerPos > max - REORDER_EDGE
-              ? 8
-              : 0;
+        const step = edgeScrollStep(pointerPos, min, max);
         if (step) {
           if (isColumn) wrapEl.scrollLeft += step;
           else window.scrollBy({ top: step, behavior: "instant" });
@@ -2042,6 +2428,7 @@ export function initTabularInput(
 
   function render() {
     cancelReorderDrag();
+    clearCellRange();
     menuHeaderEl = null;
     hoveredHeaderEl = null;
     columnFrameEl.classList.remove("is-hovered", "is-menu-open", "is-lifted");
@@ -2056,7 +2443,9 @@ export function initTabularInput(
     }
     syncDisabled();
     theadEl.replaceChildren();
+    isRebuilding = true;
     tbodyEl.replaceChildren();
+    isRebuilding = false;
 
     const headerRow = document.createElement("tr");
     headerRow.append(createRowActionsHeader());
@@ -2360,6 +2749,8 @@ export function initTabularInput(
    * @returns {{ rowIndex: number, columnIndex: number }}
    */
   function resolvePasteOrigin(event) {
+    const bounds = rangeBounds();
+    if (bounds) return { rowIndex: bounds.top, columnIndex: bounds.left };
     const target =
       event.target instanceof Element
         ? event.target
@@ -2489,6 +2880,7 @@ export function initTabularInput(
       // Single cell: insert the unquoted value (Excel quotes multi-line cells
       // and appends a line break) at the caret; plain text pastes natively.
       const value = matrix[0][0];
+      clearCellRange();
       if (!cell || value === text) return;
       event.preventDefault();
       cell.setRangeText(
@@ -2699,6 +3091,18 @@ export function initTabularInput(
   function onRootKeydown(event) {
     if (isDisabled) return;
     onRawPasteShortcut(event);
+    const isArrow = event.key.startsWith("Arrow");
+    if (isArrow && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      extendRangeByKey(event);
+      return;
+    }
+    // Copy / paste shortcuts act on the range; any other key edits or moves on.
+    const keepsRange =
+      event.ctrlKey ||
+      event.metaKey ||
+      ["Shift", "Control", "Meta", "Alt", "Escape"].includes(event.key) ||
+      (event.target instanceof Node && copyBtn.contains(event.target));
+    if (!keepsRange) clearCellRange();
     if (event.key === "Tab") {
       handleTabNavigation(event);
       return;
@@ -2722,8 +3126,7 @@ export function initTabularInput(
 
   function resetCopyButtonLabel() {
     setButtonLabelFlash(copyBtn, "Copy");
-    copyBtn.setAttribute("aria-label", "Copy table");
-    copyBtn.dataset.tooltip = "Copy in tabular format";
+    syncCopyButtonHint();
     delete copyBtn.dataset.tooltipTone;
   }
 
@@ -2745,10 +3148,11 @@ export function initTabularInput(
   async function onCopyClick() {
     if (isDisabled) return;
     closeTooltip();
-    const text = formatClipboardTable(columns, rows);
+    const isRange = Boolean(cellRange);
+    const text = isRange ? rangeClipboardText() : formatClipboardTable(columns, rows);
     const ok = await copyText(text);
     flashButtonLabel(copyBtn, ok, { reset: resetCopyButtonLabel });
-    if (ok) announce("Table copied");
+    if (ok) announce(isRange ? "Selected cells copied" : "Table copied");
   }
 
   /**
@@ -2876,6 +3280,9 @@ export function initTabularInput(
   pasteBtn.addEventListener("click", onPasteClick);
   pasteHeadersBtn.addEventListener("click", onPasteHeadersClick);
   rootEl.addEventListener("paste", onPaste);
+  rootEl.addEventListener("pointerdown", onRangePointerDown);
+  rootEl.addEventListener("mousedown", onRangeMouseDown);
+  rootEl.addEventListener("click", onRangeClick, true);
   rootEl.addEventListener("keydown", onRootKeydown);
   window.addEventListener("resize", onBreakoutViewportChange);
 
@@ -2950,6 +3357,7 @@ export function initTabularInput(
     },
     destroy() {
       cancelReorderDrag();
+      clearCellRange();
       clearTypeSyncTimers();
       for (const menu of typeMenus) menu.destroy();
       typeMenus = [];
@@ -2970,6 +3378,9 @@ export function initTabularInput(
       pasteBtn.removeEventListener("click", onPasteClick);
       pasteHeadersBtn.removeEventListener("click", onPasteHeadersClick);
       rootEl.removeEventListener("paste", onPaste);
+      rootEl.removeEventListener("pointerdown", onRangePointerDown);
+      rootEl.removeEventListener("mousedown", onRangeMouseDown);
+      rootEl.removeEventListener("click", onRangeClick, true);
       rootEl.removeEventListener("keydown", onRootKeydown);
       window.removeEventListener("resize", onBreakoutViewportChange);
       window.removeEventListener("scroll", onSizePopoverViewportChange, true);
