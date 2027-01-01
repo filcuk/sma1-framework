@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  createIdFactory,
+  normalizeColumns,
+  normalizeRows,
   reorderDropIndex,
   spanIndexAt,
   parseColumnType,
@@ -27,6 +30,47 @@ test("parseColumnType accepts known types and defaults unknown to text", () => {
   assert.equal(parseColumnType("date"), "text");
   assert.equal(parseColumnType(""), "text");
   assert.equal(parseColumnType(undefined), "text");
+});
+
+test("generated ids skip ids supplied by the caller", () => {
+  const nextId = createIdFactory();
+  const columns = normalizeColumns(
+    [{ label: "A" }, { id: "col-1" }, { id: " col-2 " }, { id: "col-4" }],
+    nextId
+  );
+  const rows = normalizeRows([{ id: "row-5" }, {}], columns, nextId);
+  const ids = [...columns, ...rows].map(({ id }) => id);
+  ids.push(nextId("col"), nextId("row"));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual(
+    columns.slice(1).map(({ id }) => id),
+    ["col-1", "col-2", "col-4"]
+  );
+  assert.equal(rows[0].id, "row-5");
+});
+
+test("repeated column and row ids are replaced, keeping the first", () => {
+  const nextId = createIdFactory();
+  const columns = normalizeColumns(
+    [
+      { id: "col-2", label: "B", type: "text" },
+      { id: "col-2", label: "G", type: "text" },
+    ],
+    nextId
+  );
+  assert.equal(columns[0].id, "col-2");
+  assert.notEqual(columns[1].id, "col-2");
+  const rows = normalizeRows(
+    [
+      { id: "r", cells: { "col-2": "42" } },
+      { id: "r", cells: {} },
+    ],
+    columns,
+    nextId
+  );
+  assert.equal(rows[0].cells["col-2"], "42");
+  assert.equal(rows[0].cells[columns[1].id], "");
+  assert.notEqual(rows[1].id, "r");
 });
 
 test("reorderDropIndex counts the other items before the pointer", () => {

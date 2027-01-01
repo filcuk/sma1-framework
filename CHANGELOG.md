@@ -12,6 +12,10 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 - Maintainer command `npm run upgrade:forks` (framework repo only): upgrades every fork to a release tag and opens a PR in each, with a Claude agent adapting app code when needed (`--agent auto|needed|always|never`). Compares each fork’s pages in headless Chromium before and after the sync and reports new errors and large layout changes. Also supports `--version`, `--only`, and `--dry-run`. `init-app` removes it from new forks.
 
+### Fixed
+
+- Tabular input: a new column or row could get the same id as one passed in through `columns` / `rows` or `setData()` (for example `col-2`), so both shared their values and `getData()` returned them under the wrong column. New ids now skip existing ones, and repeated ids in supplied data are replaced (the first keeps its values).
+
 ## [1.1.0] - 2027-01-01
 
 ### Added
