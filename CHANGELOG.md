@@ -18,11 +18,13 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 ### Changed
 
 - Tabular input: clicking a column name starts renaming on release instead of on press, and selects the whole name.
+- Tabular input column menu is a two-column grid with left / right actions side by side; **Add before** / **Add after** are now **Add left** / **Add right**.
 
 ### Fixed
 
 - Code block line hover highlight is clearly visible in both themes and with any accent (#90). It was tinted from `--code-bg` while the code sits on `--input-bg`, so the two nearly matched in dark theme.
 - Code block line hover highlight also appears when line numbers are off, and lines up with the hovered line when syntax highlighting is off.
+- Grid menus: arrow keys follow the visible layout when an item is disabled (a disabled item’s cell was not counted).
 
 ## [1.0.0] - 2026-12-31
 

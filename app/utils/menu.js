@@ -200,14 +200,6 @@ export function isFullSpanGridRow(li) {
   );
 }
 
-function isSelectableGridRow(li, itemSelector) {
-  if (li.hidden || li.classList.contains("hidden")) return false;
-  if (isFullSpanGridRow(li)) return false;
-  const item = li.querySelector(itemSelector);
-  if (!item || item.disabled) return false;
-  return true;
-}
-
 /**
  * Map selectable items to CSS-grid auto-placement slots, accounting for
  * full-span rows so a short last topic row does not shift later columns.
@@ -238,11 +230,12 @@ export function buildListGridSlots(listEl, itemSelector, cols) {
       continue;
     }
 
-    if (!isSelectableGridRow(li, itemSelector)) continue;
     const item = li.querySelector(itemSelector);
     if (!item) continue;
-    const index = slots.length;
-    slots.push({ item, index, col, row });
+    // Disabled items are not selectable but still occupy a cell.
+    if (!item.disabled) {
+      slots.push({ item, index: slots.length, col, row });
+    }
     col += 1;
     if (col >= columnCount) {
       col = 0;

@@ -1422,11 +1422,12 @@ export function initTabularInput(
 
     const columnIndex = columns.indexOf(column);
     for (const [value, text, iconId] of [
-      ["remove-column", "Remove", "remove"],
+      // Two-column grid: left / right actions sit side by side.
+      ["add-column-before", "Add left", "plus"],
+      ["add-column-after", "Add right", "plus"],
       ["move-column-left", "Move left", "chevron-left"],
       ["move-column-right", "Move right", "chevron-right"],
-      ["add-column-before", "Add before", "plus"],
-      ["add-column-after", "Add after", "plus"],
+      ["remove-column", "Remove", "remove"],
     ]) {
       const li = document.createElement("li");
       li.setAttribute("role", "none");
@@ -1465,6 +1466,8 @@ export function initTabularInput(
       itemSelector: ".dropdown-menu-item",
       fixed: true,
       fixedAlign: "end",
+      gridMin: 0,
+      gridCols: 2,
       onSelect: ({ value }) => {
         if (isDisabled) return;
         if (value === "remove-column") {

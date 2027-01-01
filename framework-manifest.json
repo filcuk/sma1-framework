@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "1.0.0",
-  "generatedAt": "2027-01-01T11:09:38.509Z",
+  "generatedAt": "2027-01-01T11:12:09.897Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -183,7 +183,7 @@
       "sha256": "65ba0c4dd84cd058f7c9953ba9767fc178c5987a36278ae2bbeb0f72c7c2219c"
     },
     "app/components/tabular-input.js": {
-      "sha256": "74a9c77a267a7e2fd0655fbcad2090914272a13fe4a5141502a4d04837b98996"
+      "sha256": "1f7f0adf1c25e43d847db505ddd226b09a2434f710cc10bf598c0cdcef33fa03"
     },
     "app/components/time-picker.js": {
       "sha256": "9711eaa4ac76d29244d0f5a77c303a48837ce7eb9813ea4fb05a5338d3a5d547"
@@ -360,7 +360,7 @@
       "sha256": "526499e01d753bb11a74d64f09bca0be4248dc0a526a794a208b43dab57f6e22"
     },
     "app/utils/menu.js": {
-      "sha256": "ab7271ed0eab489156aff6ae7ec7603ded7b511abbb90289d8933c8e0a476969"
+      "sha256": "446894f9b24d196258c93893c986fc0f729c24a476d6b4919d61d1f5c18484cd"
     },
     "app/utils/orbit-home.js": {
       "sha256": "9f5d9c8c5a9b97cbc71f6fa1d35832a70895e4e25325ddb3a9bc99e179ecf11e"
