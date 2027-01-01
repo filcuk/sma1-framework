@@ -13,6 +13,7 @@
  *              never   script only
  *   --dry-run  Do everything locally, push nothing, keep the clones
  *
+ * Compares each fork's pages in headless Chromium before and after the sync.
  * Works in fresh clones under the temp folder, using the current `gh`, `git`,
  * and `claude` logins. Forks are repositories of the signed-in account whose
  * `framework.lock.json` names this framework as `source`.
@@ -24,6 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { capturePages, comparePages, launchBrowser } from "./lib/page-compare.mjs";
 import {
   BRANCH_PREFIX,
   agentReason,
@@ -245,9 +247,9 @@ async function runAgent(cwd, prompt) {
 
 /**
  * @param {{ repo: string, name: string, base: string, from: string }} fork
- * @param {{ to: string, mode: string, dryRun: boolean, work: string, upstream: string, changelog: string }} context
+ * @param {{ to: string, mode: string, dryRun: boolean, work: string, upstream: string, changelog: string, browser: import("playwright").Browser | null }} context
  */
-async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog }) {
+async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog, browser }) {
   const { repo, name, base, from } = fork;
   const branch = branchName(to);
   const url = `https://github.com/${repo}.git`;
@@ -278,6 +280,13 @@ async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog }
   if (!install.ok) return fail("npm install failed");
   const before = await runChecks(cwd);
   for (const check of before) log(`before: ${check.name}`, check.output);
+  const pagesBefore = browser && (await capturePages(browser, cwd));
+  const checkPages = async (title) => {
+    if (!pagesBefore) return null;
+    const found = comparePages(pagesBefore, await capturePages(browser, cwd));
+    log(`${title}: pages`, [...found.errors, ...found.layout].join("\n") || "no differences");
+    return found;
+  };
 
   say(`syncing ${from} → ${to}`);
   refreshTooling(upstream, cwd);
@@ -285,6 +294,7 @@ async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog }
   log("sync", synced.output);
   let after = synced.ok ? await runChecks(cwd) : [];
   for (const check of after) log(`after sync: ${check.name}`, check.output);
+  let pages = synced.ok ? await checkPages("after sync") : null;
 
   const notes = changelogRange(changelog, from, to);
   const reason = agentReason({
@@ -293,6 +303,7 @@ async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog }
     breaking: hasBreaking(notes),
     syncOk: synced.ok,
     newFailures: newFailures(before, after),
+    pagesDiffer: Boolean(pages && (pages.errors.length || pages.layout.length)),
   });
   let agent = null;
   if (reason) {
@@ -300,6 +311,10 @@ async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog }
     const failures = after
       .filter((check) => !check.ok)
       .map((check) => `\n$ npm run ${check.name}\n${check.output.slice(-6000)}`);
+    const differences = [...(pages?.errors ?? []), ...(pages?.layout ?? [])];
+    if (differences.length) {
+      failures.push(`\nPages before and after the sync, in a browser:\n${differences.join("\n")}`);
+    }
     const prompt = fillTemplate(fs.readFileSync(PROMPT_PATH, "utf8"), {
       from,
       to,
@@ -321,12 +336,15 @@ async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog }
       fs.writeFileSync(versionFile, restoreAppVersion(originalVersion, current));
       after = await runChecks(cwd);
       for (const check of after) log(`after agent: ${check.name}`, check.output);
+      pages = await checkPages("after agent");
     }
   }
   if (!synced.ok) return fail(`sync failed: ${synced.output.trim().split("\n").at(-1)}`);
 
   const failing = after.filter((check) => !check.ok).map((check) => check.name);
+  if (pages?.errors.length) failing.push("page errors");
   result.checks = failing.length ? `failing: ${failing.join(", ")}` : "pass";
+  if (pages?.layout.length) result.checks += `, ${pages.layout.length} page change(s) to look at`;
   const draft = failing.length > 0 || agent?.ok === false;
 
   const openPrs = JSON.parse(
@@ -335,7 +353,7 @@ async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog }
   const redactions = [[cwd, "."], [upstream, "sma1-framework"], [work, "<temp>"], [os.homedir(), "~"]];
   const body = redactPaths(
     prBody({
-      source: SOURCE, from, to, notes, before, after, agent,
+      source: SOURCE, from, to, notes, before, after, pages, agent,
       superseded: openPrs
         .filter((pr) => pr.headRefName.startsWith(BRANCH_PREFIX))
         .map((pr) => pr.number),
@@ -402,8 +420,10 @@ async function main() {
     "-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1",
     "--branch", `v${to}`, "--config", "core.autocrlf=false", url, upstream,
   ]);
+  const browser = await launchBrowser();
+  if (!browser) console.warn("No browser: pages will not be compared (npx playwright install chromium)");
   const context = {
-    to, mode: args.agent, dryRun: args.dryRun, work, upstream,
+    to, mode: args.agent, dryRun: args.dryRun, work, upstream, browser,
     changelog: fs.readFileSync(path.join(upstream, "CHANGELOG.md"), "utf8"),
   };
 
@@ -417,6 +437,8 @@ async function main() {
       };
     }
   });
+
+  await browser?.close();
 
   console.log("");
   for (const r of results) {

@@ -10,7 +10,7 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ### Added
 
-- Maintainer command `npm run upgrade:forks` (framework repo only): upgrades every fork to a release tag and opens a PR in each, with a Claude agent adapting app code when needed (`--agent auto|needed|always|never`). Also supports `--version`, `--only`, and `--dry-run`. `init-app` removes it from new forks.
+- Maintainer command `npm run upgrade:forks` (framework repo only): upgrades every fork to a release tag and opens a PR in each, with a Claude agent adapting app code when needed (`--agent auto|needed|always|never`). Compares each fork’s pages in headless Chromium before and after the sync and reports new errors and large layout changes. Also supports `--version`, `--only`, and `--dry-run`. `init-app` removes it from new forks.
 
 ## [1.1.0] - 2027-01-01
 
@@ -128,6 +128,7 @@ First stable release. From here on, `FRAMEWORK_VERSION` follows SemVer strictly 
 - Slider thumb is centred on the track value (overhangs the track at min / max) instead of keeping the thumb fully inside the track ends.
 - File rows with upload enabled clear to an empty upload placeholder on remove by default (`removeMode: "clear"` / `data-file-remove-mode`); use `detach` to remove the row. Optional `emptyLabel` / `data-file-empty-label`. Cleared slots hide download / remove segments, promote the main segment to upload, and set main-segment tooltips for download / upload / remove actions. Action segments tip **Download** / **Upload** / **Replace** / **Remove**. When only one action is active, the row collapses to a single control (icon on the main).
 - Large `.file--large` hosts hide the drop prompt when the selection is full by default for single-file mode (`hidePromptWhenFull`; multi-file keeps the prompt). Set `data-file-hide-prompt-when-full` / `hidePromptWhenFull` to override.
+- **Breaking (pre-release):** Expand and accordion panels animate their height: a closed panel stays in the layout as a zero-height grid (`inert` + `aria-hidden`) instead of getting `hidden`. Panel content must be a single `.expand-body` / `.accordion-body` or `.disclosure-clip` child. Padding, `display`, or several children directly on `.expand-panel` / `.accordion-panel` leave the closed panel visible; move them onto content inside the wrapper. _(Note added after release.)_
 - **Breaking (pre-release):** `file-download` and `file-dropzone` are replaced by unified `.file` / `initFile()` — segmented rows, `.file--large` dropzone, and `.file--fullscreen` page-drop overlay. `downloadFile()` and accept helpers live in [`app/components/file.js`](app/components/file.js). Old `.file-download*` / `.file-dropzone*` markup and APIs are removed.
 - Model and toolpath preview home control eases in spherical orbit space (radius / angles), matching OrbitControls motion and avoiding the mid-flight Cartesian zoom dip; snaps when `prefers-reduced-motion`.
 - Image preview meta visibility gains `not-hover` (parity with mesh / toolpath); hover action strip uses `data-image-preview-actions` (`hover` / `always` / `never`) with `:focus-visible` instead of `:focus-within`; `metaExtra` / `setMetaExtra()` accept a string array.

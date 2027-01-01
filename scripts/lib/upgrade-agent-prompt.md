@@ -23,7 +23,8 @@ Script output:
 1. If the sync failed, correct `components` in `framework.lock.json`. Keep the existing selection, replacing ids that moved or were retired. Add an id only when the app needs it. Then sync again.
 2. Go through the changelog below. For each breaking or behaviour change, check whether this app uses the affected API, markup, selector or path, and update the app where it does.
 3. Check that imports in app code still resolve and that entry HTML matches what the new framework expects.
-4. Run the scripts this app has (`npm run lint`, `npm test`, `npm run verify:framework`) and fix failures caused by the upgrade.
+4. If the script output lists page differences, find the cause of each. Fix those that break this app's layout or behaviour. Leave deliberate framework restyling alone and mention it under `followUps`.
+5. Run the scripts this app has (`npm run lint`, `npm test`, `npm run verify:framework`) and fix failures caused by the upgrade.
 
 Only these shell commands are allowed, one per call, without `&&`, pipes or `cd`: the npm scripts above, `git status`, `git diff`, `git rm`. Use the Read, Glob and Grep tools for everything else.
 

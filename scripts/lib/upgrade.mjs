@@ -145,12 +145,13 @@ export const hasBreaking = (notes) => /\*\*Breaking\b/.test(notes);
 
 /**
  * Reason to run the agent, or `null`.
- * @param {{ mode: string, jump: string, breaking: boolean, syncOk: boolean, newFailures: string[] }} state
+ * @param {{ mode: string, jump: string, breaking: boolean, syncOk: boolean, newFailures: string[], pagesDiffer?: boolean }} state
  */
-export function agentReason({ mode, jump, breaking, syncOk, newFailures }) {
+export function agentReason({ mode, jump, breaking, syncOk, newFailures, pagesDiffer }) {
   if (mode === "never") return null;
   if (!syncOk) return "sync failed";
   if (newFailures.length) return `new check failures: ${newFailures.join(", ")}`;
+  if (pagesDiffer) return "pages look different";
   if (breaking) return "breaking changes in range";
   if (mode === "always") return "requested";
   if (mode === "auto" && jump !== "patch") return `${jump} upgrade`;
@@ -230,11 +231,12 @@ const mark = (ok) => (ok === undefined ? "–" : ok ? "✅" : "❌");
  *   source: string, from: string, to: string, notes: string,
  *   before: { name: string, ok: boolean, output: string }[],
  *   after: { name: string, ok: boolean, output: string }[],
+ *   pages: { errors: string[], layout: string[] } | null,
  *   agent: { reason: string, ok: boolean, summary: string[], workarounds: string[], followUps: string[] } | null,
  *   superseded: number[],
  * }} report
  */
-export function prBody({ source, from, to, notes, before, after, agent, superseded }) {
+export function prBody({ source, from, to, notes, before, after, pages, agent, superseded }) {
   const sections = [
     `Upgrades SMA1 Framework **${from} → ${to}** (${jumpType(from, to)}). ` +
       `[Full changelog](https://github.com/${source}/blob/v${to}/CHANGELOG.md)`,
@@ -254,6 +256,18 @@ export function prBody({ source, from, to, notes, before, after, agent, supersed
         `~~~~text\n${check.output.slice(-MAX_OUTPUT_CHARS).trim()}\n~~~~\n\n</details>`
     );
   }
+
+  const pageLines = [];
+  if (!pages) pageLines.push("Not compared: no browser was available.");
+  else if (!pages.errors.length && !pages.layout.length) {
+    pageLines.push("No new errors or large layout changes on load, compared with the old version.");
+  } else {
+    if (pages.errors.length) pageLines.push(`❌ New errors:\n\n${bullets(pages.errors)}`);
+    if (pages.layout.length) {
+      pageLines.push(`⚠️ Different from the old version. Check these in a browser:\n\n${bullets(pages.layout)}`);
+    }
+  }
+  sections.push(`## Pages\n\n${pageLines.join("\n\n")}`);
 
   if (!agent) {
     sections.push("## App changes\n\nNone. Framework files were synced by script.");

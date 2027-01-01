@@ -126,6 +126,7 @@ describe("agent decision", () => {
     assert.ok(agentReason({ ...state, syncOk: false }));
     assert.ok(agentReason({ ...state, newFailures: ["test"] }));
     assert.ok(agentReason({ ...state, breaking: true }));
+    assert.ok(agentReason({ ...state, pagesDiffer: true }));
   });
   it("always and never are absolute", () => {
     assert.ok(agentReason({ ...clean, mode: "always", jump: "patch" }));
@@ -158,6 +159,7 @@ describe("published text", () => {
     notes: changelogRange(CHANGELOG, "1.0.0", "1.1.0"),
     before: [check("test", true)],
     after: [check("lint", true), check("test", false, "boom")],
+    pages: { errors: [], layout: [] },
     agent: null,
     superseded: [7],
   };
@@ -180,6 +182,13 @@ describe("published text", () => {
     assert.match(body, /Not changed\.\n\n- Own copy/);
     assert.match(body, /- Look here/);
     assert.match(prBody({ ...report, agent: { ...agent, ok: false } }), /did not finish/);
+  });
+  it("reports the page comparison, including when it did not run", () => {
+    assert.match(prBody(report), /No new errors or large layout changes/);
+    assert.match(prBody({ ...report, pages: null }), /Not compared/);
+    const body = prBody({ ...report, pages: { errors: ["bad"], layout: ["moved"] } });
+    assert.match(body, /New errors:\n\n- bad/);
+    assert.match(body, /in a browser:\n\n- moved/);
   });
   it("stays under GitHub's size limit", () => {
     const big = "- entry\n".repeat(20_000);

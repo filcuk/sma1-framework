@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "1.1.0",
-  "generatedAt": "2027-01-01T12:10:58.145Z",
+  "generatedAt": "2027-01-01T12:36:36.478Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -1806,7 +1806,7 @@
       "sha256": "f3c4ec46e4607241e21db405a0d05e081911f868a2be20b3c00a6e402aba8243"
     },
     ".cursor/skills/init-app/SKILL.md": {
-      "sha256": "396931bcfcddada9769b40335885d2c26b8895e3dd7b8dde7eb10b27ec4ee664"
+      "sha256": "922afec709b4711694e2981d8b25096c32534310b580a15e0489e9453fb47bc7"
     },
     ".cursor/skills/manage-color/SKILL.md": {
       "sha256": "8afa15dfbb71f6b4b867b1772ac5cdad73de2921f7ca1217a4bacb7d74b79f7a"

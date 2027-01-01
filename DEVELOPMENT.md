@@ -50,16 +50,18 @@ npm run upgrade:forks -- --agent needed         # when you know the change is si
 
 It needs `gh` and `claude` signed in. Forks are found by looking for a `framework.lock.json` whose `source` is this framework in the signed-in account’s repositories. Each one is cloned fresh into the temp folder, so local checkouts are not touched, and its lint, test and verify scripts run before and after the sync.
 
+Each page is also loaded in headless Chromium before and after (`npx playwright install chromium` once per machine). New errors, parts that appear or disappear, and large height changes are passed to the agent and listed in the PR. Only the state after load is compared, so click through the app yourself before merging.
+
 | `--agent` | When Claude adapts the app code |
 | --------- | ------------------------------- |
 | `auto` (default) | Patch upgrades as `needed`; minor and major upgrades as `always` |
-| `needed` | Only if the sync or a check newly fails, or the changelog range contains `**Breaking` |
+| `needed` | Only if the sync or a check newly fails, a page looks different, or the changelog range contains `**Breaking` |
 | `always` | Every upgrade |
 | `never` | Script only |
 
 - The jump is measured per fork, from its own lock version.
 - Forks already on the version, or with a `framework-migrate-vX.Y.Z` branch, are skipped, so the command can be repeated. To redo an upgrade, close its PR and delete the branch.
-- A PR opens as a **draft** if a check fails or the agent did not finish. If the sync itself fails, no PR is opened; the log path is printed.
+- A PR opens as a **draft** if a check fails, a page has new errors, or the agent did not finish. If the sync itself fails, no PR is opened; the log path is printed.
 - Merging a PR deploys that app to Pages. Check the app in a browser first, especially where the fork has few tests.
 
 The agent’s instructions are in [`scripts/lib/upgrade-agent-prompt.md`](scripts/lib/upgrade-agent-prompt.md).
