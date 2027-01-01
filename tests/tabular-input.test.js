@@ -11,6 +11,8 @@ import {
   isTabularClipboardText,
   splitClipboardMatrix,
   detectColumnType,
+  detectAutoColumnType,
+  toggledLogicalText,
   isNumericCellValue,
   isLogicalCellValue,
   isNumberDraft,
@@ -20,6 +22,7 @@ test("parseColumnType accepts known types and defaults unknown to text", () => {
   assert.equal(parseColumnType("text"), "text");
   assert.equal(parseColumnType("NUMBER"), "number");
   assert.equal(parseColumnType("logical"), "logical");
+  assert.equal(parseColumnType("auto"), "auto");
   assert.equal(parseColumnType("date"), "text");
   assert.equal(parseColumnType(""), "text");
   assert.equal(parseColumnType(undefined), "text");
@@ -160,6 +163,33 @@ test("detectColumnType prefers number, then logical, else text", () => {
   assert.equal(detectColumnType(["1", "2", "x"]), "text");
   assert.equal(detectColumnType(["", "", ""]), "text");
   assert.equal(detectColumnType([]), "text");
+});
+
+test("detectAutoColumnType only picks numbers that convert without loss", () => {
+  for (const values of [["1", "", "2.5"], ["1,000", "-3"], ["0", "0.5", ".5"], [1e21, 2]]) {
+    assert.equal(detectAutoColumnType(values), "number", String(values));
+  }
+  for (const text of ["007", "+420123", "1,2", "0x10", "12345678901234567890", "-", "12a"]) {
+    assert.equal(detectAutoColumnType(["1", text]), "text", text);
+  }
+});
+
+test("detectAutoColumnType needs every row filled for logical", () => {
+  assert.equal(detectAutoColumnType(["yes", "No", "TRUE", false]), "logical");
+  assert.equal(detectAutoColumnType(["yes", ""]), "text");
+  assert.equal(detectAutoColumnType(["y", "n"]), "text");
+  assert.equal(detectAutoColumnType(["", null]), "text");
+  assert.equal(detectAutoColumnType([]), "text");
+});
+
+test("auto values are kept as text and toggles keep the entered style", () => {
+  assert.equal(coerceCellValue("007", "auto"), "007");
+  assert.equal(coerceCellValue(true, "auto"), "true");
+  assert.equal(defaultValueForType("auto"), "");
+  assert.equal(toggledLogicalText("yes", false), "no");
+  assert.equal(toggledLogicalText("No", true), "Yes");
+  assert.equal(toggledLogicalText("TRUE", false), "FALSE");
+  assert.equal(toggledLogicalText("", true), "true");
 });
 
 test("isNumericCellValue and isLogicalCellValue helpers", () => {

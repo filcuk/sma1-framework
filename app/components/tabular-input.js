@@ -1,5 +1,5 @@
 /**
- * Tabular input — editable grid with typed columns (text / number / logical),
+ * Tabular input — editable grid with typed columns (text / number / logical / auto),
  * addable and deletable rows and columns, and inline column renaming.
  *
  * Markup:
@@ -9,7 +9,7 @@
  *
  * Seed via init options:
  *   initTabularInput(el, {
- *     columns: [{ id?, label, type }],
+ *     columns: [{ id?, label, type }], // type "auto" follows the column's values
  *     rows: [{ id?, cells: { [columnId]: value } }],
  *     disabled?,
  *     breakout?, // default true — allow centered canvas breakout when wide
@@ -30,7 +30,7 @@
  * constrain to body width.
  *
  * Paste: Excel/TSV clipboard paste expands from the focused body cell
- * (fallback top-left), overwrites that rectangle, auto-detects column types.
+ * (fallback top-left), overwrites that rectangle; auto columns re-detect.
  * Footer Paste / Paste with Headers replace the whole grid from the clipboard
  * (sized to the clipboard; optional first-row headers).
  * Reset (header): size picker for a blank text-column table.
@@ -52,10 +52,26 @@ import {
 import { closeTooltip } from "./tooltip.js";
 
 /** @typedef {"text" | "number" | "logical"} ColumnType */
-/** @typedef {{ id: string, label: string, type: ColumnType }} Column */
-/** @typedef {{ id: string, cells: Record<string, string | number | boolean | null> }} Row */
+/**
+ * `type` is what the user / app chose; `resolvedType` is the concrete type of
+ * the values (the detected one for `"auto"`, otherwise equal to `type`).
+ * @typedef {{
+ *   id: string,
+ *   label: string,
+ *   type: ColumnType | "auto",
+ *   resolvedType?: ColumnType,
+ * }} Column
+ */
+/**
+ * `raw` keeps the entered text of auto columns, so re-detection never loses it.
+ * @typedef {{
+ *   id: string,
+ *   cells: Record<string, string | number | boolean | null>,
+ *   raw?: Record<string, string>,
+ * }} Row
+ */
 
-const COLUMN_TYPES = new Set(["text", "number", "logical"]);
+const COLUMN_TYPES = new Set(["text", "number", "logical", "auto"]);
 const SIZE_PICKER_MAX_COLS = 8;
 const SIZE_PICKER_MAX_ROWS = 8;
 /** Press duration that picks a column / row up (touch must hold; a mouse can just drag). */
@@ -72,6 +88,7 @@ const TYPE_OPTIONS = [
   ["text", "Text"],
   ["number", "Number"],
   ["logical", "Logical"],
+  ["auto", "Auto"],
 ];
 
 /** @param {ColumnType | string} type */
@@ -79,7 +96,7 @@ function typeIconId(type) {
   return `type-${parseColumnType(type)}`;
 }
 
-/** Display label for a column type (`Text` / `Number` / `Logical`). */
+/** Display label for a column type (`Text` / `Number` / `Logical` / `Auto`). */
 function typeLabel(type) {
   const normalized = parseColumnType(type);
   const match = TYPE_OPTIONS.find(([value]) => value === normalized);
@@ -89,18 +106,20 @@ function typeLabel(type) {
 /**
  * Normalize a column type string. Unknown values become `"text"`.
  * @param {unknown} raw
- * @returns {ColumnType}
+ * @returns {ColumnType | "auto"}
  */
 export function parseColumnType(raw) {
   const value = String(raw ?? "")
     .trim()
     .toLowerCase();
-  return COLUMN_TYPES.has(value) ? /** @type {ColumnType} */ (value) : "text";
+  return COLUMN_TYPES.has(value)
+    ? /** @type {ColumnType | "auto"} */ (value)
+    : "text";
 }
 
 /**
  * Default empty cell value for a column type.
- * @param {ColumnType} type
+ * @param {ColumnType | "auto"} type
  * @returns {string | number | boolean | null}
  */
 export function defaultValueForType(type) {
@@ -119,15 +138,15 @@ export function isNumberDraft(value) {
 }
 
 /**
- * Coerce a cell value to the target column type.
+ * Coerce a cell value to the target column type (`"auto"` keeps the text).
  * @param {unknown} value
- * @param {ColumnType} type
+ * @param {ColumnType | "auto"} type
  * @returns {string | number | boolean | null}
  */
 export function coerceCellValue(value, type) {
   const target = parseColumnType(type);
 
-  if (target === "text") {
+  if (target === "text" || target === "auto") {
     if (value === null || value === undefined) return "";
     if (typeof value === "boolean") return value ? "true" : "false";
     return String(value);
@@ -193,6 +212,62 @@ export function detectColumnType(values) {
   if (nonEmpty.every(isNumericCellValue)) return "number";
   if (nonEmpty.every(isLogicalCellValue)) return "logical";
   return "text";
+}
+
+/** Plain or comma-grouped decimal without leading zeros or a leading `+`. */
+const AUTO_NUMBER =
+  /^-?(?:(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
+const AUTO_LOGICAL = /^(?:true|false|yes|no)$/i;
+
+/**
+ * Whether text can become a number without losing anything: codes such as
+ * `007`, `+420…`, or IDs beyond safe integer precision stay text.
+ * @param {string} text
+ */
+function isLosslessNumber(text) {
+  if (!AUTO_NUMBER.test(text)) return false;
+  const value = Number(text.replace(/,/g, ""));
+  if (!Number.isFinite(value)) return false;
+  return !/^-?[\d,]+$/.test(text) || Number.isSafeInteger(value);
+}
+
+/**
+ * Type of an auto column. Stricter than {@link detectColumnType}, because it
+ * runs while the user edits: numbers must convert without loss, and logical
+ * needs every row filled with true / false / yes / no (a toggle has no blank).
+ * @param {unknown[]} values One entry per row
+ * @returns {ColumnType}
+ */
+export function detectAutoColumnType(values) {
+  const texts = (values ?? []).map((value) =>
+    String(coerceCellValue(value, "text")).trim()
+  );
+  const filled = texts.filter(Boolean);
+  if (!filled.length) return "text";
+  if (filled.every(isLosslessNumber)) return "number";
+  if (filled.length === texts.length && texts.every((t) => AUTO_LOGICAL.test(t))) {
+    return "logical";
+  }
+  return "text";
+}
+
+/**
+ * Text for a toggled auto cell, in the style it was entered (`Yes` → `No`).
+ * @param {string} previous
+ * @param {boolean} checked
+ */
+export function toggledLogicalText(previous, checked) {
+  const text = String(previous ?? "").trim();
+  const next = /^(?:yes|no)$/i.test(text)
+    ? checked
+      ? "yes"
+      : "no"
+    : checked
+      ? "true"
+      : "false";
+  if (!text || text === text.toLowerCase()) return next;
+  if (text === text.toUpperCase()) return next.toUpperCase();
+  return next[0].toUpperCase() + next.slice(1);
 }
 
 const SUPPORTS_FIELD_SIZING =
@@ -402,7 +477,7 @@ function createIdFactory() {
  */
 function normalizeColumns(columns, nextId) {
   if (!Array.isArray(columns) || columns.length === 0) {
-    return [{ id: nextId("col"), label: "Column 1", type: "text" }];
+    return [{ id: nextId("col"), label: "Column 1", type: "auto" }];
   }
   return columns.map((col, index) => {
     const raw = col && typeof col === "object" ? col : {};
@@ -504,6 +579,10 @@ export function initTabularInput(
 
   /** @type {Map<string, string>} */
   const renameDrafts = new Map();
+  /** Type each column's cells are currently drawn as. @type {Map<string, ColumnType>} */
+  const shownTypes = new Map();
+  /** Pending auto-type display updates. @type {Set<ReturnType<typeof setTimeout>>} */
+  const typeSyncTimers = new Set();
   /** @type {{ destroy: () => void }[]} */
   let typeMenus = [];
   /** Ends the current press / reorder drag without moving anything. */
@@ -817,6 +896,136 @@ export function initTabularInput(
   window.addEventListener("scroll", onSizePopoverViewportChange, true);
   window.addEventListener("resize", onSizePopoverViewportChange);
 
+  /**
+   * Set `resolvedType`, and for auto columns derive the cells from the entered
+   * text. Cells written without `raw` are taken as newly entered.
+   * @param {Column} column
+   */
+  function resolveColumn(column) {
+    if (column.type !== "auto") {
+      column.resolvedType = column.type;
+      return;
+    }
+    const texts = rows.map((row) => {
+      row.raw ??= {};
+      row.raw[column.id] ??= String(
+        coerceCellValue(row.cells[column.id], "text")
+      );
+      return row.raw[column.id];
+    });
+    const resolved = detectAutoColumnType(texts);
+    column.resolvedType = resolved;
+    rows.forEach((row, index) => {
+      row.cells[column.id] = coerceCellValue(texts[index], resolved);
+    });
+  }
+
+  /**
+   * Write a cell value, dropping any remembered auto text.
+   * @param {Row} row
+   * @param {Column} column
+   * @param {unknown} value
+   */
+  function writeCell(row, column, value) {
+    if (row.raw) delete row.raw[column.id];
+    row.cells[column.id] = coerceCellValue(value, column.type);
+  }
+
+  /**
+   * Switch a column's chosen type, converting from the entered text.
+   * @param {Column} column
+   * @param {ColumnType | "auto"} type
+   */
+  function applyColumnType(column, type) {
+    column.type = type;
+    for (const row of rows) {
+      writeCell(row, column, row.raw?.[column.id] ?? row.cells[column.id]);
+    }
+  }
+
+  /** @param {Column} column */
+  function typeTooltip(column) {
+    return column.type === "auto"
+      ? `Auto type: ${typeLabel(column.resolvedType)}`
+      : `${typeLabel(column.type)} type`;
+  }
+
+  /**
+   * @param {HTMLElement} td
+   * @param {ColumnType} type
+   */
+  function syncCellTypeClasses(td, type) {
+    td.classList.toggle("table-num", type === "number");
+    td.classList.toggle("tabular-input-logical-cell", type === "logical");
+  }
+
+  /**
+   * Redraw one auto column after its detected type changed. Leaves the rest of
+   * the grid (and focus) alone.
+   * @param {Column} column
+   */
+  function syncShownType(column) {
+    const index = columns.indexOf(column);
+    const type = column.resolvedType;
+    const shown = shownTypes.get(column.id);
+    if (index < 0 || !type || shown === type) return;
+    shownTypes.set(column.id, type);
+
+    const trigger = theadEl.querySelector(
+      `.tabular-input-type-trigger[data-column-id="${CSS.escape(column.id)}"]`
+    );
+    if (trigger instanceof HTMLElement) {
+      trigger.dataset.tooltip = typeTooltip(column);
+      trigger.firstElementChild?.replaceWith(
+        createIcon(typeIconId(type), {
+          className: "tabular-input-type-current-icon",
+        })
+      );
+    }
+
+    // Text and number share the same free-text field in auto columns.
+    const swapControls = shown === "logical" || type === "logical";
+    const trs = tbodyEl.querySelectorAll("tr[data-row-id]");
+    rows.forEach((row, rowIndex) => {
+      // +1: leading row-move cell
+      const td = trs[rowIndex]?.children[index + 1];
+      if (!(td instanceof HTMLElement)) return;
+      syncCellTypeClasses(td, type);
+      if (!swapControls) return;
+      const hadFocus = td.contains(document.activeElement);
+      const control = createCellControl(column, row, rowIndex);
+      td.replaceChildren(control);
+      if (hadFocus) {
+        const target = control.matches("[data-tabular-input-cell]")
+          ? control
+          : control.querySelector("[data-tabular-input-cell]");
+        target?.focus();
+      }
+    });
+    scheduleBreakoutSync();
+    announce(`Column ${column.label} detected as ${typeLabel(type)}`);
+  }
+
+  /**
+   * Update an auto column once focus has moved on from an edited cell.
+   * @param {Column} column
+   * @param {HTMLElement} cell
+   */
+  function scheduleShownTypeSync(column, cell) {
+    const timer = setTimeout(() => {
+      typeSyncTimers.delete(timer);
+      // Still editing (e.g. only the window lost focus): wait for the next blur.
+      if (document.activeElement === cell) return;
+      syncShownType(column);
+    });
+    typeSyncTimers.add(timer);
+  }
+
+  function clearTypeSyncTimers() {
+    for (const timer of typeSyncTimers) clearTimeout(timer);
+    typeSyncTimers.clear();
+  }
+
   function snapshot() {
     return {
       columns: columns.map((col) => ({ ...col })),
@@ -969,7 +1178,7 @@ export function initTabularInput(
   function createCellControl(column, row, rowIndex) {
     const value = row.cells[column.id];
 
-    if (column.type === "logical") {
+    if (column.resolvedType === "logical") {
       const toggleEl = document.createElement("div");
       toggleEl.className = "toggle toggle--slim tabular-input-logical";
 
@@ -1010,6 +1219,10 @@ export function initTabularInput(
         onChange: ({ checked, source }) => {
           if (isDisabled || source === "init") return;
           row.cells[column.id] = checked;
+          if (column.type === "auto") {
+            row.raw ??= {};
+            row.raw[column.id] = toggledLogicalText(row.raw[column.id], checked);
+          }
           emit("input");
         },
       });
@@ -1021,6 +1234,7 @@ export function initTabularInput(
     // (Shift+Enter / Alt+Enter, or a pasted multi-line Excel cell). Number
     // cells stay `<input type="text">` so arrow keys can walk the caret
     // through digits; type="number" hides the caret position from scripts.
+    // Auto columns always take free text, so any value can change the type.
     const isNumber = column.type === "number";
     /** @type {HTMLInputElement | HTMLTextAreaElement} */
     const input = isNumber
@@ -1042,7 +1256,9 @@ export function initTabularInput(
       input.setAttribute("wrap", "off");
       input.classList.add("tabular-input-cell--text");
     }
-    input.value = value === null || value === undefined ? "" : String(value);
+    const shownValue = column.type === "auto" ? row.raw?.[column.id] : value;
+    input.value =
+      shownValue === null || shownValue === undefined ? "" : String(shownValue);
 
     let numberDraft = input.value;
 
@@ -1069,13 +1285,16 @@ export function initTabularInput(
           }
         }
       } else {
-        row.cells[column.id] = input.value;
+        writeCell(row, column, input.value);
+        // Data follows every edit; the display waits until the cell is left.
+        if (column.type === "auto") resolveColumn(column);
         autosizeTextCell(input);
       }
       emit("input");
     });
 
     input.addEventListener("blur", () => {
+      if (column.type === "auto") scheduleShownTypeSync(column, input);
       if (isDisabled || column.type !== "number") return;
       const next = coerceCellValue(input.value, "number");
       const previous = row.cells[column.id];
@@ -1452,7 +1671,7 @@ export function initTabularInput(
       const typeTriggerEl = th.querySelector(".tabular-input-type-trigger");
       if (typeTriggerEl) {
         typeTriggerEl.setAttribute("aria-label", `Options for ${column.label}`);
-        typeTriggerEl.dataset.tooltip = `${typeLabel(column.type)} type`;
+        typeTriggerEl.dataset.tooltip = typeTooltip(column);
       }
       const removeBtn = th.querySelector("[data-tabular-input-remove-column]");
       if (removeBtn) {
@@ -1467,13 +1686,13 @@ export function initTabularInput(
     typeTrigger.className = "tabular-input-type-trigger dropdown-trigger";
     typeTrigger.disabled = isDisabled;
     typeTrigger.setAttribute("aria-label", `Options for ${column.label}`);
-    typeTrigger.dataset.tooltip = `${typeLabel(column.type)} type`;
+    typeTrigger.dataset.tooltip = typeTooltip(column);
     typeTrigger.setAttribute("aria-haspopup", "menu");
     typeTrigger.setAttribute("aria-expanded", "false");
     typeTrigger.setAttribute("aria-controls", menuId);
     typeTrigger.dataset.columnId = column.id;
     typeTrigger.append(
-      createIcon(typeIconId(column.type), {
+      createIcon(typeIconId(column.resolvedType), {
         className: "tabular-input-type-current-icon",
       }),
       createIcon("chevron-down", { className: "tabular-input-type-icon" })
@@ -1604,10 +1823,7 @@ export function initTabularInput(
         }
         const nextType = parseColumnType(value);
         if (nextType === column.type) return;
-        column.type = nextType;
-        for (const row of rows) {
-          row.cells[column.id] = coerceCellValue(row.cells[column.id], nextType);
-        }
+        applyColumnType(column, nextType);
         render();
         emit("type-change");
         announce(`Column ${column.label} type set to ${nextType}`);
@@ -1766,6 +1982,12 @@ export function initTabularInput(
     closeTooltip();
     for (const menu of typeMenus) menu.destroy();
     typeMenus = [];
+    clearTypeSyncTimers();
+    shownTypes.clear();
+    for (const column of columns) {
+      resolveColumn(column);
+      shownTypes.set(column.id, column.resolvedType);
+    }
     syncDisabled();
     theadEl.replaceChildren();
     tbodyEl.replaceChildren();
@@ -1787,10 +2009,7 @@ export function initTabularInput(
 
       for (const column of columns) {
         const td = document.createElement("td");
-        if (column.type === "number") td.classList.add("table-num");
-        if (column.type === "logical") {
-          td.classList.add("tabular-input-logical-cell");
-        }
+        syncCellTypeClasses(td, column.resolvedType);
         td.append(createCellControl(column, row, rowIndex));
         tr.append(td);
       }
@@ -1926,7 +2145,7 @@ export function initTabularInput(
         typeof label === "string" && label.trim()
           ? label.trim()
           : `Column ${columns.length + 1}`,
-      type: parseColumnType(type),
+      type: parseColumnType(type ?? "auto"),
     };
     const insertAt =
       typeof index === "number" && Number.isInteger(index)
@@ -1955,6 +2174,7 @@ export function initTabularInput(
     columns = columns.filter((col) => col.id !== columnId);
     for (const row of rows) {
       delete row.cells[columnId];
+      if (row.raw) delete row.raw[columnId];
     }
     render();
     if (emitEvent) {
@@ -2017,10 +2237,7 @@ export function initTabularInput(
     if (!column) return;
     const nextType = parseColumnType(type);
     if (nextType === column.type) return;
-    column.type = nextType;
-    for (const row of rows) {
-      row.cells[column.id] = coerceCellValue(row.cells[column.id], nextType);
-    }
+    applyColumnType(column, nextType);
     render();
     if (emitEvent) emit(source);
   }
@@ -2043,7 +2260,7 @@ export function initTabularInput(
     columns = Array.from({ length: cols }, (_, index) => ({
       id: nextId("col"),
       label: `Column ${index + 1}`,
-      type: "text",
+      type: "auto",
     }));
     rows = Array.from({ length: rowTotal }, () => ({
       id: nextId("row"),
@@ -2115,11 +2332,11 @@ export function initTabularInput(
       const column = {
         id: nextId("col"),
         label: `Column ${columns.length + 1}`,
-        type: /** @type {ColumnType} */ ("text"),
+        type: /** @type {"auto"} */ ("auto"),
       };
       columns.push(column);
       for (const row of rows) {
-        row.cells[column.id] = defaultValueForType("text");
+        row.cells[column.id] = defaultValueForType("auto");
       }
     }
 
@@ -2136,16 +2353,7 @@ export function initTabularInput(
       const row = rows[origin.rowIndex + r];
       for (let c = 0; c < pasteCols; c += 1) {
         const column = columns[origin.columnIndex + c];
-        row.cells[column.id] = matrix[r][c] ?? "";
-      }
-    }
-
-    for (const column of columns) {
-      const values = rows.map((row) => row.cells[column.id]);
-      const nextType = detectColumnType(values);
-      column.type = nextType;
-      for (const row of rows) {
-        row.cells[column.id] = coerceCellValue(row.cells[column.id], nextType);
+        writeCell(row, column, matrix[r][c] ?? "");
       }
     }
   }
@@ -2169,7 +2377,7 @@ export function initTabularInput(
     columns = labels.map((label) => ({
       id: nextId("col"),
       label,
-      type: /** @type {ColumnType} */ ("text"),
+      type: /** @type {"auto"} */ ("auto"),
     }));
     rows = data.map((cells) => ({
       id: nextId("row"),
@@ -2177,15 +2385,6 @@ export function initTabularInput(
         columns.map((col, index) => [col.id, cells[index] ?? ""])
       ),
     }));
-
-    for (const column of columns) {
-      const values = rows.map((row) => row.cells[column.id]);
-      const nextType = detectColumnType(values);
-      column.type = nextType;
-      for (const row of rows) {
-        row.cells[column.id] = coerceCellValue(row.cells[column.id], nextType);
-      }
-    }
     return true;
   }
 
@@ -2689,6 +2888,7 @@ export function initTabularInput(
     },
     destroy() {
       cancelReorderDrag();
+      clearTypeSyncTimers();
       for (const menu of typeMenus) menu.destroy();
       typeMenus = [];
       if (breakoutSyncFrame !== null) {

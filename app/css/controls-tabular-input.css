@@ -385,6 +385,12 @@
   -moz-appearance: textfield;
 }
 
+/* Auto columns keep a text field for detected numbers. */
+.table-num > .tabular-input-cell--text {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .tabular-input-cell--number::-webkit-outer-spin-button,
 .tabular-input-cell--number::-webkit-inner-spin-button {
   appearance: none;

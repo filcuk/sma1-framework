@@ -3407,20 +3407,29 @@ initTables(document);
 
 ### Tabular input
 
-Editable data grid for collecting rows of typed values. Mount an empty `.tabular-input` root; `initTabularInput()` renders the table and controls. Column types are **`text`**, **`number`**, and **`logical`** (slim toggle). Other kinds of values (dates, enums, etc.) use **text**.
+Editable data grid for collecting rows of typed values. Mount an empty `.tabular-input` root; `initTabularInput()` renders the table and controls. Column types are **`text`**, **`number`**, **`logical`** (slim toggle), and **`auto`** (follows the values; see below). Other kinds of values (dates, enums, etc.) use **text**.
 
 **Chrome**
 
 - Rename columns by clicking the header label (the whole name is selected; Enter to commit, Escape to cancel); resting headers look like normal table headers until edited.
 - Move columns by **holding** the header label and dragging; an accent line marks the drop position and Escape cancels. With a mouse or pen, dragging works without waiting for the hold; on touch, hold first (moving straight away scrolls). Keyboard: **Move left** / **Move right** in the column menu.
-- Column menu (chevron on the right of the name): **Type** group (text / number / logical; values are coerced) and **Column** group with **Add left** / **Add right**, **Move left** / **Move right**, and **Remove**, laid out as a two-column grid (arrow keys move in both directions). Only one column menu open at a time. Menus use fixed positioning so they are not clipped by the table scroll container.
+- Column menu (chevron on the right of the name): **Type** group (text / number / logical / auto; values are coerced) and **Column** group with **Add left** / **Add right**, **Move left** / **Move right**, and **Remove**, laid out as a two-column grid (arrow keys move in both directions). Only one column menu open at a time. Menus use fixed positioning so they are not clipped by the table scroll container.
 - Icon-only **add row** / **add column** (`plus`); **add row** sits in the leading chrome column under reset / move-row; **row remove** shares the trailing column with **add column** (header = add column, body = remove row). Adding a column focuses its header name (text selected, ready to rename); adding a row focuses the new row's first cell.
 - **Copy** (beside Fit/Overflow) copies the grid as Excel-friendly TSV (header + rows) for paste into spreadsheets.
-- **Paste** replaces the whole grid from the clipboard, sized exactly to the clipboard (columns labeled `Column 1`…`N`; types auto-detected).
+- **Paste** replaces the whole grid from the clipboard, sized exactly to the clipboard (columns labeled `Column 1`…`N`, type `auto`).
 - **Paste with Headers** same as Paste, but the first clipboard row becomes column labels and the remaining rows are data.
 - Leading column: header **reset** (`delete`); body rows get a square **up/down split** control to shift the row (`chevron-up` / `chevron-down`). First/last row disables the blocked direction. **Hold** the control and drag to move the row anywhere, with the same drop line, Escape, and mouse / touch behaviour as columns; the page scrolls near the top and bottom edges.
 - Header **reset** opens a size-picker popover next to the button (up to **8×8**); choosing a size replaces the table with a blank text-column grid. Programmatic `reset({ columnCount, rowCount })` skips the picker (defaults to **3×2**).
 - Icon chrome uses `data-tooltip` (add/remove row, add column, reset, column menu trigger). Requires `initTooltips()` via `initShell()`.
+
+**Auto type**
+
+- An `auto` column stays `auto` and shows the detected type: **number** when every filled cell is a number, **logical** (toggles) when **every** row is `true` / `false` / `yes` / `no`, otherwise **text**. The header icon and tooltip show the detected type.
+- Data follows each edit; the controls switch only after the cell is left, never while typing.
+- Detection is lossless: codes such as `007` or `+420…` and integers beyond safe precision stay text, and the entered text is kept, so switching back to text restores `yes` rather than `true`.
+- A toggle cannot be blank, so adding an empty row turns a logical `auto` column back into text fields. To type other text into toggles, pick **Text** in the column menu.
+- Columns the user adds, pastes, or creates with reset are `auto`, as is `addColumn()` without a `type`. Columns passed to `initTabularInput()` / `setData()` keep their `type` (`text` when omitted).
+- `getData()` and `onChange` columns report `type` (may be `"auto"`) and `resolvedType` (always `"text"`, `"number"`, or `"logical"`); cell values match `resolvedType`.
 
 **Width / canvas breakout**
 
@@ -3433,7 +3442,7 @@ Editable data grid for collecting rows of typed values. Mount an empty `.tabular
 - Paste Excel/TSV (`text/plain` with tabs or multiple lines) while focus is in the grid.
 - Clipboard text is parsed the way Excel writes TSV: a field starting with `"` runs to its closing quote, `""` is a literal quote, and tabs / line breaks inside quotes stay in that cell. One trailing line break is ignored. **Copy** quotes cells the same way, so the grid’s own output pastes back unchanged.
 - Starts at the focused body cell (else top-left); expands rows/columns as needed; overwrites that rectangle; keeps surplus cells outside it.
-- Re-detects each column’s type from its full values (number → logical → text), then coerces cells.
+- Pasted values are coerced to each column’s chosen type; only `auto` columns (including ones the paste adds) re-detect. A value that does not fit an explicit **number** column becomes blank.
 - A single-cell paste (including a quoted multi-line Excel cell) goes into the focused cell at the caret, unquoted.
 - Unquoted multi-line text pastes as rows (spreadsheets copy a column that way). Press **Ctrl+Shift+V** (**⌘⇧V**) in a cell to insert the raw clipboard text into that one cell instead.
 - Footer **Paste** / **Paste with Headers** read the clipboard (secure context) and replace the entire grid; empty header cells fall back to `Column N`; a headers-only clipboard yields one blank data row. If clipboard read is blocked, the button prompts for **Ctrl+V** and captures the next paste. In browsers that show their own **Paste** menu for clipboard reads (Firefox, Safari), that menu still works and the button also accepts **Ctrl+V** (“Click Paste or press Ctrl+V”); whichever comes first is used.
@@ -3488,7 +3497,7 @@ initTabularInputs(document); // all `.tabular-input` roots
 
 `data-tabular-input-disabled` mirrors the `disabled` option. `data-tabular-input-breakout` mirrors the `breakout` option (default on). `onChange` `source` values include `"input"`, `"add-row"`, `"remove-row"`, `"move-row"`, `"add-column"`, `"remove-column"`, `"move-column"`, `"rename"`, `"type-change"`, `"paste"`, `"reset"`, and `"api"`.
 
-Icons used: `plus`, `delete` (reset), `remove` (row/column), `type-text`, `type-number`, `type-logical`, `chevron-up`, `chevron-down`, `chevron-left`, `chevron-right`, `fullscreen`, `fullscreen-exit`, `copy`, `paste`, `paste-special` — defined in [`app/utils/icons.js`](app/utils/icons.js).
+Icons used: `plus`, `delete` (reset), `remove` (row/column), `type-text`, `type-number`, `type-logical`, `type-auto`, `chevron-up`, `chevron-down`, `chevron-left`, `chevron-right`, `fullscreen`, `fullscreen-exit`, `copy`, `paste`, `paste-special` — defined in [`app/utils/icons.js`](app/utils/icons.js).
 
 ### Page navigation
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "1.0.0",
-  "generatedAt": "2027-01-01T11:16:55.705Z",
+  "generatedAt": "2027-01-01T11:23:10.028Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -183,7 +183,7 @@
       "sha256": "65ba0c4dd84cd058f7c9953ba9767fc178c5987a36278ae2bbeb0f72c7c2219c"
     },
     "app/components/tabular-input.js": {
-      "sha256": "12cf1ceac62a014012cde5986058b2893353dcdd8fcbd53cd1e97491dc1ebadd"
+      "sha256": "95b4d998923bf42e884d43c399ac7df238c4a21a644f91ecd4ffcf44375e905f"
     },
     "app/components/time-picker.js": {
       "sha256": "9711eaa4ac76d29244d0f5a77c303a48837ce7eb9813ea4fb05a5338d3a5d547"
@@ -258,7 +258,7 @@
       "sha256": "cd7bc1274a5c8a06b2b50024104038a43add7b960aa34a38335aec06e676baef"
     },
     "app/css/controls-tabular-input.css": {
-      "sha256": "2073f864a966a1d001ed3e3f2afb628c9e1ad0513c6b8d7f6af346940c18a088"
+      "sha256": "2940b9736e28f449d39a5532477ccbb7248c5fea23afdac4f801b0e8e2518f1d"
     },
     "app/css/controls-widgets.css": {
       "sha256": "601245958be03f7e8bd405c85dac1083631d921642aef0b2b692d7361c9a1c5e"
@@ -351,7 +351,7 @@
       "sha256": "5e9d6b6d9c83a405e3fa992808f6e4d69b6a02fd8edcd652781d1ace5ae1b40d"
     },
     "app/utils/icons-framework.js": {
-      "sha256": "502258d7a4e95870b0f1c19c36d34d43a48d1a169db77ae6e426f68360bfa78a"
+      "sha256": "68d74953f6bf57e9e787fe81842b28fbc7759566ecc4c4add5fe9be32b9f872b"
     },
     "app/utils/icons.js": {
       "sha256": "feb7fd54db5c7ad40b00a9e0e93fc6cb3071f986806c0382ffb355110bb8febe"
@@ -1782,7 +1782,7 @@
       "sha256": "656ddecb4acf29a343f08207e1807d8e06f459ba1daf724e0ce93d563fb0a38f"
     },
     ".cursor/skills/_shared/component-map.md": {
-      "sha256": "99f532d3b7c313abf2348a6af6c70d4d281a2f28c30a91b1c8757d6678a65a59"
+      "sha256": "8d22369ccbb24884bfc25061d87acc9347156a13f4744da29a427bafe833ebbc"
     },
     ".cursor/skills/_shared/invariants.md": {
       "sha256": "df7673184a7b76bcca4b1895c1d93fa866966ce6842de29fd7c1f78a76e0f8b1"

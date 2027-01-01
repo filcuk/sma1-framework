@@ -600,7 +600,7 @@ initTabularInput(document.getElementById("demo-tabular-input"), {
     { id: "price", label: "Price", type: "number" },
     { id: "category", label: "Category", type: "text" },
     { id: "supplier", label: "Supplier", type: "text" },
-    { id: "active", label: "Active", type: "logical" },
+    { id: "active", label: "Active", type: "auto" },
   ],
   rows: [
     {

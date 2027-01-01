@@ -15,18 +15,21 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Page navigation: `data-no-page-nav` on a heading leaves it out of the nav list while keeping its `id`, copy link, and title number.
 - Tabular input: reorder columns by holding a header label and dragging (Escape cancels), with **Move left** / **Move right** in the column menu, or with `moveColumn(columnId, { delta | toIndex })`. `onChange` reports `source: "move-column"`.
 - Tabular input: reorder rows by holding the leading up / down control and dragging; clicking it still shifts the row by one.
+- Tabular input: **Auto** column type (`type: "auto"`) that follows the column’s values and switches between text, number, and toggles after a cell is left. Column data now includes `resolvedType`. New `type-auto` icon.
 
 ### Changed
 
 - Tabular input: clicking a column name starts renaming on release instead of on press, and selects the whole name.
 - Tabular input: hovering a column header frames the whole column like the row hover, and the row frame has the same gap on all four sides.
 - Tabular input column menu is a two-column grid with left / right actions side by side; **Add before** / **Add after** are now **Add left** / **Add right**.
+- Tabular input: columns the user adds, pastes, or creates with reset (and `addColumn()` without a `type`) are `"auto"` instead of a fixed type. Code that reads `column.type` should use `column.resolvedType` for the concrete type.
 
 ### Fixed
 
 - Code block line hover highlight is clearly visible in both themes and with any accent (#90). It was tinted from `--code-bg` while the code sits on `--input-bg`, so the two nearly matched in dark theme.
 - Code block line hover highlight also appears when line numbers are off, and lines up with the hovered line when syntax highlighting is off.
 - Grid menus: arrow keys follow the visible layout when an item is disabled (a disabled item’s cell was not counted).
+- Tabular input: pasting a range no longer changes the type of columns with a chosen type, including ones outside the paste (a text column of `007` became numbers).
 
 ## [1.0.0] - 2026-12-31
 
