@@ -3427,7 +3427,7 @@ Editable data grid for collecting rows of typed values. Mount an empty `.tabular
 - An `auto` column stays `auto` and shows the detected type: **number** when every filled cell is a number, **logical** (toggles) when **every** row is `true` / `false` / `yes` / `no`, otherwise **text**. The header icon and tooltip show the detected type.
 - Data follows each edit; the controls switch only after the cell is left, never while typing.
 - Detection is lossless: codes such as `007` or `+420…` and integers beyond safe precision stay text, and the entered text is kept, so switching back to text restores `yes` rather than `true`.
-- A toggle cannot be blank, so adding an empty row turns a logical `auto` column back into text fields. To type other text into toggles, pick **Text** in the column menu.
+- Adding a row keeps the detected type: in a logical `auto` column the new toggle starts off (`false`, or `no` when the column uses yes / no). To type other text into toggles, pick **Text** in the column menu.
 - Columns the user adds, pastes, or creates with reset are `auto`, as is `addColumn()` without a `type`. Columns passed to `initTabularInput()` / `setData()` keep their `type` (`text` when omitted).
 - `getData()` and `onChange` columns report `type` (may be `"auto"`) and `resolvedType` (always `"text"`, `"number"`, or `"logical"`); cell values match `resolvedType`.
 

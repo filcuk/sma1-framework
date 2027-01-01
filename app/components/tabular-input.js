@@ -936,6 +936,27 @@ export function initTabularInput(
   }
 
   /**
+   * New row that keeps every column's current type: a detected logical column
+   * starts switched off (in the column's own wording), since a blank there
+   * would turn its toggles back into text fields.
+   * @returns {Row}
+   */
+  function createBlankRow() {
+    const sample = rows[rows.length - 1];
+    return {
+      id: nextId("row"),
+      cells: Object.fromEntries(
+        columns.map((col) => [
+          col.id,
+          col.type === "auto" && col.resolvedType === "logical"
+            ? toggledLogicalText(sample?.raw?.[col.id] ?? "", false)
+            : defaultValueForType(col.type),
+        ])
+      ),
+    };
+  }
+
+  /**
    * Switch a column's chosen type, converting from the entered text.
    * @param {Column} column
    * @param {ColumnType | "auto"} type
@@ -2118,12 +2139,7 @@ export function initTabularInput(
 
   function addRow({ emitEvent = true, source = "add-row", index } = {}) {
     if (isDisabled) return null;
-    const row = {
-      id: nextId("row"),
-      cells: Object.fromEntries(
-        columns.map((col) => [col.id, defaultValueForType(col.type)])
-      ),
-    };
+    const row = createBlankRow();
     const insertAt =
       typeof index === "number" && Number.isInteger(index)
         ? Math.max(0, Math.min(index, rows.length))
@@ -2390,12 +2406,7 @@ export function initTabularInput(
     }
 
     while (rows.length < needRows) {
-      rows.push({
-        id: nextId("row"),
-        cells: Object.fromEntries(
-          columns.map((col) => [col.id, defaultValueForType(col.type)])
-        ),
-      });
+      rows.push(createBlankRow());
     }
 
     for (let r = 0; r < pasteRows; r += 1) {
