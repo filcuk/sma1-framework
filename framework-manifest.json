@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "frameworkVersion": "1.0.0",
-  "generatedAt": "2027-01-01T11:13:14.546Z",
+  "generatedAt": "2027-01-01T11:14:55.520Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -183,7 +183,7 @@
       "sha256": "65ba0c4dd84cd058f7c9953ba9767fc178c5987a36278ae2bbeb0f72c7c2219c"
     },
     "app/components/tabular-input.js": {
-      "sha256": "093585649d5146750140de634e2409ddbf0cabe1677254c81f4c2682d169f25f"
+      "sha256": "906d9e0986f77025c1b387052c4cb8e62f4f58641b50d295ce02ca4973f3ccdb"
     },
     "app/components/time-picker.js": {
       "sha256": "9711eaa4ac76d29244d0f5a77c303a48837ce7eb9813ea4fb05a5338d3a5d547"
@@ -258,7 +258,7 @@
       "sha256": "cd7bc1274a5c8a06b2b50024104038a43add7b960aa34a38335aec06e676baef"
     },
     "app/css/controls-tabular-input.css": {
-      "sha256": "2a1c6bf739f837f3e5e0129dec741a56d52d22078a2c482b34c7425003323cdd"
+      "sha256": "a8dc1cb52e91fe37fdb72be851639e7e8a12616f1dcdb150001abb4fd0da581a"
     },
     "app/css/controls-widgets.css": {
       "sha256": "601245958be03f7e8bd405c85dac1083631d921642aef0b2b692d7361c9a1c5e"

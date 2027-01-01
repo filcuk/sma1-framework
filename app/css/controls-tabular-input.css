@@ -115,32 +115,41 @@
   cursor: text;
 }
 
-/* Hold / drag a header label to reorder columns. */
+/* Hold / drag a header label or row-move control to reorder. */
 .tabular-input-col-field:not(.is-editing) .tabular-input-col-label {
   -webkit-touch-callout: none;
 }
 
-.tabular-input .table .is-column-lifted {
+.tabular-input .table .is-reorder-lifted {
   background: color-mix(in srgb, var(--accent) var(--control-selected-mix), var(--surface));
 }
 
-.tabular-input--moving-column .tabular-input-table {
+.tabular-input--reordering .tabular-input-table {
   cursor: grabbing;
   user-select: none;
 }
 
-.tabular-input--moving-column .tabular-input-table * {
+.tabular-input--reordering .tabular-input-table * {
   pointer-events: none;
 }
 
 .tabular-input-drop-indicator {
   position: absolute;
   top: 0;
+  left: 0;
   z-index: 1;
-  width: 2px;
-  margin-left: -1px;
   background: var(--accent);
   pointer-events: none;
+}
+
+.tabular-input-drop-indicator--column {
+  width: 2px;
+  margin-left: -1px;
+}
+
+.tabular-input-drop-indicator--row {
+  height: 2px;
+  margin-top: -1px;
 }
 
 .tabular-input-col-label:focus {
@@ -340,6 +349,12 @@
   box-sizing: border-box;
   background: var(--surface);
   vertical-align: middle;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.tabular-input:not(.tabular-input--disabled) .tabular-input-row-move {
+  cursor: grab;
 }
 
 .tabular-input-row-move-btn {
@@ -374,7 +389,8 @@
 
 .tabular-input-row-move-btn:disabled {
   opacity: 0.4;
-  cursor: not-allowed;
+  /* Disabled buttons swallow presses; let the row still be dragged from here. */
+  pointer-events: none;
 }
 
 .tabular-input-row-move-icon {

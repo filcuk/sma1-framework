@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  columnDropIndex,
+  reorderDropIndex,
   parseColumnType,
   coerceCellValue,
   defaultValueForType,
@@ -25,20 +25,20 @@ test("parseColumnType accepts known types and defaults unknown to text", () => {
   assert.equal(parseColumnType(undefined), "text");
 });
 
-test("columnDropIndex counts the other columns left of the pointer", () => {
+test("reorderDropIndex counts the other items before the pointer", () => {
   // Uneven widths: midpoints 50, 200, 320
-  const rects = [
-    { left: 0, right: 100 },
-    { left: 100, right: 300 },
-    { left: 300, right: 340 },
+  const spans = [
+    { start: 0, end: 100 },
+    { start: 100, end: 300 },
+    { start: 300, end: 340 },
   ];
-  assert.equal(columnDropIndex(rects, 0, 60), 0);
-  assert.equal(columnDropIndex(rects, 0, 210), 1);
-  assert.equal(columnDropIndex(rects, 0, 999), 2);
-  assert.equal(columnDropIndex(rects, 2, 210), 2);
-  assert.equal(columnDropIndex(rects, 2, 190), 1);
-  assert.equal(columnDropIndex(rects, 2, -50), 0);
-  assert.equal(columnDropIndex(rects, 1, 150), 1);
+  assert.equal(reorderDropIndex(spans, 0, 60), 0);
+  assert.equal(reorderDropIndex(spans, 0, 210), 1);
+  assert.equal(reorderDropIndex(spans, 0, 999), 2);
+  assert.equal(reorderDropIndex(spans, 2, 210), 2);
+  assert.equal(reorderDropIndex(spans, 2, 190), 1);
+  assert.equal(reorderDropIndex(spans, 2, -50), 0);
+  assert.equal(reorderDropIndex(spans, 1, 150), 1);
 });
 
 test("defaultValueForType matches each column type", () => {

@@ -14,6 +14,7 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Release workflow (`.github/workflows/release.yml`, framework repo only): pushing a `vX.Y.Z` tag checks it against `FRAMEWORK_VERSION`, the lock, and the CHANGELOG (`release:framework -- --check`), runs lint / test / verify, and creates the GitHub Release with the CHANGELOG section (`--notes`) plus GitHub's generated PR list.
 - Page navigation: `data-no-page-nav` on a heading leaves it out of the nav list while keeping its `id`, copy link, and title number.
 - Tabular input: reorder columns by holding a header label and dragging (Escape cancels), with **Move left** / **Move right** in the column menu, or with `moveColumn(columnId, { delta | toIndex })`. `onChange` reports `source: "move-column"`.
+- Tabular input: reorder rows by holding the leading up / down control and dragging; clicking it still shifts the row by one.
 
 ### Changed
 

@@ -21,7 +21,8 @@
  * column; Add row in a footer row under the data.
  *
  * Header label: click renames; press-and-hold (or drag with a mouse / pen)
- * picks the column up to reorder it. Escape cancels the drag.
+ * picks the column up to reorder it. The leading up / down control does the
+ * same for rows: click shifts by one, hold / drag moves. Escape cancels.
  *
  * Width: when columns exceed the page body, the grid can break out
  * centered up to the canvas (viewport minus page padding). A Fit/Overflow
@@ -57,13 +58,14 @@ import { closeTooltip } from "./tooltip.js";
 const COLUMN_TYPES = new Set(["text", "number", "logical"]);
 const SIZE_PICKER_MAX_COLS = 8;
 const SIZE_PICKER_MAX_ROWS = 8;
-/** Press duration that picks a column up (touch must hold; a mouse can just drag). */
-const COLUMN_HOLD_MS = 300;
+/** Press duration that picks a column / row up (touch must hold; a mouse can just drag). */
+const REORDER_HOLD_MS = 300;
 /** Pointer travel (px) that turns a press into a drag. */
-const COLUMN_DRAG_THRESHOLD = 5;
+const REORDER_THRESHOLD = 5;
 /** Distance (px) from the scroll edge that auto-scrolls during a drag. */
-const COLUMN_DRAG_EDGE = 40;
+const REORDER_EDGE = 40;
 const COLUMN_LABEL_TOOLTIP = "Click to rename, hold to move";
+const ROW_MOVE_TOOLTIP = "Click to shift, hold to move";
 const SIZE_PICKER_DEFAULT = { cols: 3, rows: 2 };
 
 const TYPE_OPTIONS = [
@@ -455,16 +457,16 @@ function normalizeRows(rows, columns, nextId) {
 }
 
 /**
- * Final index for a dragged column: the number of other columns whose midpoint
- * lies before the pointer.
- * @param {{ left: number, right: number }[]} rects Header rects in column order
+ * Final index for a dragged column / row: the number of other items whose
+ * midpoint lies before the pointer.
+ * @param {{ start: number, end: number }[]} spans Item extents in order
  * @param {number} fromIndex
- * @param {number} x Pointer x in the same coordinate space
+ * @param {number} pos Pointer position in the same coordinate space
  * @returns {number}
  */
-export function columnDropIndex(rects, fromIndex, x) {
-  return rects.filter(
-    (rect, index) => index !== fromIndex && (rect.left + rect.right) / 2 < x
+export function reorderDropIndex(spans, fromIndex, pos) {
+  return spans.filter(
+    ({ start, end }, index) => index !== fromIndex && (start + end) / 2 < pos
   ).length;
 }
 
@@ -504,8 +506,8 @@ export function initTabularInput(
   const renameDrafts = new Map();
   /** @type {{ destroy: () => void }[]} */
   let typeMenus = [];
-  /** Ends the current header press / column drag without moving anything. */
-  let cancelColumnDrag = () => {};
+  /** Ends the current press / reorder drag without moving anything. */
+  let cancelReorderDrag = () => {};
 
   const wrapEl = document.createElement("div");
   wrapEl.className = "table-wrap tabular-input-wrap";
@@ -1107,43 +1109,48 @@ export function initTabularInput(
    * @param {Column} column
    */
   /**
-   * Click-to-rename and hold / drag-to-move on a header label. The press does
-   * not focus the field, so a drag never opens the rename state.
-   * @param {HTMLInputElement} labelInput
-   * @param {Column} column
+   * Hold / drag-to-reorder on a press target. A press that never moves stays a
+   * normal click; the click that ends a drag is swallowed.
+   * @param {HTMLElement} pressEl
+   * @param {object} options
+   * @param {"x" | "y"} options.axis `x` moves columns, `y` moves rows
+   * @param {() => {
+   *   fromIndex: number,
+   *   items: HTMLElement[],
+   *   cells: Element[],
+   * } | null} options.getDrag
+   *   Siblings to measure and the cells to tint; `null` ignores the press
+   * @param {(toIndex: number) => void} options.onDrop
    */
-  function bindColumnDrag(labelInput, column) {
+  function bindReorderDrag(pressEl, { axis, getDrag, onDrop }) {
+    const isColumn = axis === "x";
     let suppressClick = false;
 
-    labelInput.addEventListener("mousedown", (event) => {
-      if (event.button === 0 && document.activeElement !== labelInput) {
-        event.preventDefault();
-      }
-    });
-
-    labelInput.addEventListener("click", () => {
-      if (suppressClick) {
+    pressEl.addEventListener(
+      "click",
+      (event) => {
+        // `detail` is 0 for keyboard clicks, which never end a drag.
+        if (suppressClick && event.detail !== 0) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
         suppressClick = false;
-        return;
-      }
-      if (document.activeElement === labelInput) return;
-      labelInput.focus();
-      labelInput.select();
-    });
+      },
+      true
+    );
 
-    labelInput.addEventListener("pointerdown", (event) => {
+    pressEl.addEventListener("pointerdown", (event) => {
       suppressClick = false;
-      if (!event.isPrimary || event.button !== 0) return;
-      // While renaming, the pointer places the caret and selects text.
-      if (isDisabled || document.activeElement === labelInput) return;
-      cancelColumnDrag();
-      if (columns.length < 2) return;
+      if (!event.isPrimary || event.button !== 0 || isDisabled) return;
+      const drag = getDrag();
+      if (!drag) return;
+      cancelReorderDrag();
+      if (drag.items.length < 2 || drag.fromIndex < 0) return;
 
+      const { fromIndex, items, cells } = drag;
       const { pointerId, clientX: startX, clientY: startY } = event;
       const isTouch = event.pointerType === "touch";
-      const fromIndex = columns.findIndex((col) => col.id === column.id);
-      if (fromIndex < 0) return;
-      let pointerX = startX;
+      let pointerPos = isColumn ? startX : startY;
       let held = false;
       let dragging = false;
       let toIndex = fromIndex;
@@ -1151,47 +1158,52 @@ export function initTabularInput(
       /** @type {HTMLElement | null} */
       let indicatorEl = null;
 
-      const headers = /** @type {HTMLElement[]} */ ([
-        ...theadEl.querySelectorAll(".tabular-input-col-header"),
-      ]);
-      const columnCells = [
-        headers[fromIndex],
-        ...[...tbodyEl.querySelectorAll("tr[data-row-id]")].map(
-          // +1: leading row-move cell
-          (tr) => tr.children[fromIndex + 1]
-        ),
-      ];
-
       function setLifted(on) {
-        for (const cell of columnCells) {
-          cell?.classList.toggle("is-column-lifted", on);
-        }
+        for (const cell of cells) cell.classList.toggle("is-reorder-lifted", on);
       }
 
       function updateDropTarget() {
-        const rects = headers.map((th) => th.getBoundingClientRect());
-        toIndex = columnDropIndex(rects, fromIndex, pointerX);
+        const rects = items.map((el) => el.getBoundingClientRect());
+        const spans = rects.map((rect) =>
+          isColumn
+            ? { start: rect.left, end: rect.right }
+            : { start: rect.top, end: rect.bottom }
+        );
+        toIndex = reorderDropIndex(spans, fromIndex, pointerPos);
         if (!indicatorEl) return;
         setHidden(indicatorEl, toIndex === fromIndex);
         const edge =
-          toIndex > fromIndex ? rects[toIndex].right : rects[toIndex].left;
+          toIndex > fromIndex ? spans[toIndex].end : spans[toIndex].start;
         const wrapRect = wrapEl.getBoundingClientRect();
-        indicatorEl.style.left = `${
-          edge - wrapRect.left - wrapEl.clientLeft + wrapEl.scrollLeft
-        }px`;
-        // Header to last data row; the footer buttons are not part of the column.
-        const lastCell = columnCells[columnCells.length - 1];
-        indicatorEl.style.height = `${
-          lastCell.getBoundingClientRect().bottom - wrapRect.top - wrapEl.clientTop
-        }px`;
+        const originX = wrapRect.left + wrapEl.clientLeft - wrapEl.scrollLeft;
+        const originY = wrapRect.top + wrapEl.clientTop - wrapEl.scrollTop;
+        if (isColumn) {
+          // Header to last data row; the footer buttons are not part of the column.
+          const { bottom } = cells[cells.length - 1].getBoundingClientRect();
+          indicatorEl.style.left = `${edge - originX}px`;
+          indicatorEl.style.height = `${bottom - originY}px`;
+        } else {
+          indicatorEl.style.top = `${edge - originY}px`;
+          indicatorEl.style.width = `${rects[fromIndex].width}px`;
+        }
       }
 
+      /** Columns scroll the table wrap; rows scroll the page. */
       function autoScroll() {
         const rect = wrapEl.getBoundingClientRect();
-        const before = wrapEl.scrollLeft;
-        if (pointerX < rect.left + COLUMN_DRAG_EDGE) wrapEl.scrollLeft -= 8;
-        else if (pointerX > rect.right - COLUMN_DRAG_EDGE) wrapEl.scrollLeft += 8;
-        if (wrapEl.scrollLeft !== before) updateDropTarget();
+        const min = isColumn ? rect.left : 0;
+        const max = isColumn ? rect.right : window.innerHeight;
+        const step =
+          pointerPos < min + REORDER_EDGE
+            ? -8
+            : pointerPos > max - REORDER_EDGE
+              ? 8
+              : 0;
+        if (step) {
+          if (isColumn) wrapEl.scrollLeft += step;
+          else window.scrollBy({ top: step, behavior: "instant" });
+          updateDropTarget();
+        }
         scrollFrame = requestAnimationFrame(autoScroll);
       }
 
@@ -1207,9 +1219,11 @@ export function initTabularInput(
         if (active instanceof HTMLElement && rootEl.contains(active)) active.blur();
         if (!held) hold();
         dragging = true;
-        rootEl.classList.add("tabular-input--moving-column");
+        rootEl.classList.add("tabular-input--reordering");
         indicatorEl = document.createElement("div");
-        indicatorEl.className = "tabular-input-drop-indicator";
+        indicatorEl.className = `tabular-input-drop-indicator tabular-input-drop-indicator--${
+          isColumn ? "column" : "row"
+        }`;
         wrapEl.append(indicatorEl);
         scrollFrame = requestAnimationFrame(autoScroll);
       }
@@ -1219,23 +1233,26 @@ export function initTabularInput(
         cancelAnimationFrame(scrollFrame);
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", end);
-        labelInput.removeEventListener("touchmove", onTouchMove);
-        labelInput.removeEventListener("contextmenu", onContextMenu);
+        window.removeEventListener("pointercancel", onCancel);
+        pressEl.removeEventListener("touchmove", onTouchMove);
+        pressEl.removeEventListener("contextmenu", onContextMenu);
         removeEscape();
         setLifted(false);
         indicatorEl?.remove();
-        rootEl.classList.remove("tabular-input--moving-column");
-        cancelColumnDrag = () => {};
+        rootEl.classList.remove("tabular-input--reordering");
+        cancelReorderDrag = () => {};
       }
 
       /** @param {PointerEvent} moveEvent */
       function onMove(moveEvent) {
         if (moveEvent.pointerId !== pointerId) return;
-        pointerX = moveEvent.clientX;
+        pointerPos = isColumn ? moveEvent.clientX : moveEvent.clientY;
         if (!dragging) {
-          const travel = Math.hypot(pointerX - startX, moveEvent.clientY - startY);
-          if (travel < COLUMN_DRAG_THRESHOLD) return;
+          const travel = Math.hypot(
+            moveEvent.clientX - startX,
+            moveEvent.clientY - startY
+          );
+          if (travel < REORDER_THRESHOLD) return;
           if (isTouch && !held) {
             end(); // moving before the hold is a scroll
             return;
@@ -1251,12 +1268,17 @@ export function initTabularInput(
         const moved = dragging;
         const target = toIndex;
         end();
-        if (!moved) return; // plain (or slow) click: the click handler renames
+        if (!moved) return; // plain (or slow) click
         suppressClick = true;
-        moveColumn(column.id, { toIndex: target, source: "move-column" });
+        onDrop(target);
       }
 
-      /** Keep the page from scrolling once the column is picked up. */
+      /** @param {PointerEvent} cancelEvent */
+      function onCancel(cancelEvent) {
+        if (cancelEvent.pointerId === pointerId) end();
+      }
+
+      /** Keep the page from scrolling once the item is picked up. */
       function onTouchMove(touchEvent) {
         if (held && touchEvent.cancelable) touchEvent.preventDefault();
       }
@@ -1266,12 +1288,12 @@ export function initTabularInput(
         if (isTouch || dragging) menuEvent.preventDefault();
       }
 
-      const holdTimer = setTimeout(hold, COLUMN_HOLD_MS);
+      const holdTimer = setTimeout(hold, REORDER_HOLD_MS);
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", end);
-      labelInput.addEventListener("touchmove", onTouchMove, { passive: false });
-      labelInput.addEventListener("contextmenu", onContextMenu);
+      window.addEventListener("pointercancel", onCancel);
+      pressEl.addEventListener("touchmove", onTouchMove, { passive: false });
+      pressEl.addEventListener("contextmenu", onContextMenu);
       const removeEscape = onDocumentEscape(
         () => {
           if (!held) return false;
@@ -1281,7 +1303,49 @@ export function initTabularInput(
         },
         { priority: 120 }
       );
-      cancelColumnDrag = end;
+      cancelReorderDrag = end;
+    });
+  }
+
+  /**
+   * Click-to-rename and hold / drag-to-move on a header label. The press does
+   * not focus the field, so a drag never opens the rename state.
+   * @param {HTMLInputElement} labelInput
+   * @param {Column} column
+   */
+  function bindColumnLabel(labelInput, column) {
+    bindReorderDrag(labelInput, {
+      axis: "x",
+      getDrag() {
+        // While renaming, the pointer places the caret and selects text.
+        if (document.activeElement === labelInput) return null;
+        const fromIndex = columns.indexOf(column);
+        const items = /** @type {HTMLElement[]} */ ([
+          ...theadEl.querySelectorAll(".tabular-input-col-header"),
+        ]);
+        const cells = [
+          items[fromIndex],
+          ...[...tbodyEl.querySelectorAll("tr[data-row-id]")].map(
+            // +1: leading row-move cell
+            (tr) => tr.children[fromIndex + 1]
+          ),
+        ];
+        return { fromIndex, items, cells };
+      },
+      onDrop: (toIndex) =>
+        moveColumn(column.id, { toIndex, source: "move-column" }),
+    });
+
+    labelInput.addEventListener("mousedown", (event) => {
+      if (event.button === 0 && document.activeElement !== labelInput) {
+        event.preventDefault();
+      }
+    });
+
+    labelInput.addEventListener("click", () => {
+      if (document.activeElement === labelInput) return;
+      labelInput.focus();
+      labelInput.select();
     });
   }
 
@@ -1304,7 +1368,7 @@ export function initTabularInput(
       labelInput.dataset.tooltip = COLUMN_LABEL_TOOLTIP;
     }
 
-    bindColumnDrag(labelInput, column);
+    bindColumnLabel(labelInput, column);
 
     const field = document.createElement("div");
     field.className = "tabular-input-col-field";
@@ -1554,11 +1618,23 @@ export function initTabularInput(
   function createRowMoveCell(row, rowIndex) {
     const td = document.createElement("td");
     td.className = "tabular-input-row-move-col";
+    bindReorderDrag(td, {
+      axis: "y",
+      getDrag() {
+        const items = /** @type {HTMLElement[]} */ ([
+          ...tbodyEl.querySelectorAll("tr[data-row-id]"),
+        ]);
+        const fromIndex = rows.indexOf(row);
+        return { fromIndex, items, cells: [...items[fromIndex].children] };
+      },
+      onDrop: (toIndex) => moveRow(row.id, { toIndex, source: "move-row" }),
+    });
 
     const split = document.createElement("div");
     split.className = "tabular-input-row-move";
     split.setAttribute("role", "group");
     split.setAttribute("aria-label", `Move row ${rowIndex + 1}`);
+    if (!isDisabled && rows.length > 1) split.dataset.tooltip = ROW_MOVE_TOOLTIP;
 
     const upBtn = document.createElement("button");
     upBtn.type = "button";
@@ -1647,7 +1723,7 @@ export function initTabularInput(
   }
 
   function render() {
-    cancelColumnDrag();
+    cancelReorderDrag();
     closeTooltip();
     for (const menu of typeMenus) menu.destroy();
     typeMenus = [];
@@ -2573,7 +2649,7 @@ export function initTabularInput(
       return breakoutEnabled;
     },
     destroy() {
-      cancelColumnDrag();
+      cancelReorderDrag();
       for (const menu of typeMenus) menu.destroy();
       typeMenus = [];
       if (breakoutSyncFrame !== null) {
