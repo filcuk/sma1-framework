@@ -13,6 +13,10 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 - Maintainer release script `npm run release:framework -- <X.Y.Z|major|minor|patch> [--dry-run] [--date YYYY-MM-DD]` (plus `--suggest`): bumps `FRAMEWORK_VERSION` and `framework.lock.json`, moves `[Unreleased]` into a dated section with compare links, regenerates the manifest, and runs verify / lint / test. Never commits, tags, or pushes. The `release-framework` skill now runs it; `init-app` removes it from new forks.
 - Release workflow (`.github/workflows/release.yml`, framework repo only): pushing a `vX.Y.Z` tag checks it against `FRAMEWORK_VERSION`, the lock, and the CHANGELOG (`release:framework -- --check`), runs lint / test / verify, and creates the GitHub Release with the CHANGELOG section (`--notes`) plus GitHub's generated PR list.
 
+### Fixed
+
+- Code block line hover highlight is clearly visible in both themes and with any accent (#90). It was tinted from `--code-bg` while the code sits on `--input-bg`, so the two nearly matched in dark theme.
+
 ## [1.0.0] - 2026-12-31
 
 First stable release. From here on, `FRAMEWORK_VERSION` follows SemVer strictly for forks: breaking changes (renamed or removed APIs, markup or selector changes forks depend on, mandatory path moves) bump the major version.

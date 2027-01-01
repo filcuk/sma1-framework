@@ -19,10 +19,12 @@
   --code-pad-inline-end: 1.5rem;
   --code-gutter-width: 3.8em;
   --code-gutter-band: 3em;
+  /* Tint the code surface (`--input-bg`), with a neutral `--text` layer so the
+     band stays visible whatever the accent. Opaque: `pre` and `code` both paint it. */
   --code-line-hover-bg: color-mix(
     in srgb,
     var(--accent) var(--control-hover-mix),
-    var(--code-bg)
+    color-mix(in srgb, var(--text) 8%, var(--input-bg))
   );
   --code-hover-line-top: 0px;
   --code-hover-line-height: 0px;
