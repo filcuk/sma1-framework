@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "frameworkVersion": "1.1.0",
-  "generatedAt": "2027-01-01T15:37:28.326Z",
+  "frameworkVersion": "1.1.1",
+  "generatedAt": "2027-01-01T15:38:56.388Z",
   "source": "filcuk/sma1-framework",
   "appOwned": [
     "app/main.js",
@@ -1761,7 +1761,7 @@
       "sha256": "9147d71078d5e6669f758e5a5b12497d77abe2f2a2d31452b4a1aaeee87b8fd6"
     },
     "app/version.js": {
-      "sha256": "157eb9cd914d3e2506d1c2dd39ce0c2c135f9dd6ab2ce89c997dc58ead3104bc"
+      "sha256": "8fdacd5d9028c8773b811660886b1e92266252325a33f2f6fb58ce2cc6bf67c1"
     },
     ".claude/rules/demo-isolation.md": {
       "sha256": "19756daaaacd3f859981f8e3e35b0f34c53eed12ffbf48d8e06b68d604f62394"

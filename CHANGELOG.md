@@ -8,6 +8,8 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+## [1.1.1] - 2027-01-01
+
 ### Added
 
 - Maintainer command `npm run upgrade:forks` (framework repo only): upgrades every fork to a release tag and opens a PR in each, with a Claude agent adapting app code when needed (`--agent auto|needed|always|never`). Compares each fork’s pages in headless Chromium before and after the sync and reports new errors and large layout changes. Also supports `--version`, `--only`, and `--dry-run`. `init-app` removes it from new forks.
@@ -464,7 +466,8 @@ First stable release. From here on, `FRAMEWORK_VERSION` follows SemVer strictly 
 - Accordion, date/time picker, combobox.
 - Radio and related form control polish; banner lifetime / expire indicator.
 
-[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/filcuk/sma1-framework/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/filcuk/sma1-framework/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/filcuk/sma1-framework/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/filcuk/sma1-framework/compare/v0.15.1...v1.0.0
 [0.15.1]: https://github.com/filcuk/sma1-framework/compare/v0.15.0...v0.15.1
