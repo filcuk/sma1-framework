@@ -1,9 +1,10 @@
 /**
- * Upgrade every fork to a framework release and open a PR in each
- * (maintainers only — not synced to forks).
+ * Upgrade every fork to a framework release and open a PR in each, then release
+ * the merged upgrades (maintainers only — not synced to forks).
  *
  * Usage:
- *   npm run upgrade:forks -- [--version X.Y.Z] [--only a,b] [--agent MODE] [--dry-run]
+ *   npm run upgrade:forks -- [--version X.Y.Z] [--only a,b] [--agent MODE] [--bump PART] [--dry-run]
+ *   npm run upgrade:forks -- --release [--only a,b] [--dry-run]
  *
  *   --version  Released tag to upgrade to (default: the latest vX.Y.Z tag)
  *   --only     Comma-separated fork names (default: all forks found on GitHub)
@@ -11,6 +12,10 @@
  *              needed  only when sync or checks fail, or the range has breaking changes
  *              always  review the changelog against the app every time
  *              never   script only
+ *   --bump     patch (default) | minor | major | none: raise each fork's APP_VERSION;
+ *              a version that has no tag yet is kept
+ *   --release  After merging: tag each merged upgrade with its APP_VERSION and create
+ *              the GitHub release, once the checks on the merge commit have passed
  *   --dry-run  Do everything locally, push nothing, keep the clones
  *
  * Compares each fork's pages in headless Chromium before and after the sync.
@@ -35,13 +40,19 @@ import {
   filterForks,
   hasBreaking,
   jumpType,
+  latestMergedUpgrade,
   latestTag,
   newFailures,
+  nextAppVersion,
   parseUpgradeArgs,
   prBody,
+  readAppVersion,
   redactPaths,
+  releaseSkipReason,
+  releaseTitle,
   restoreAppVersion,
   selectForks,
+  setAppVersion,
   skipReason,
 } from "./lib/upgrade.mjs";
 
@@ -247,16 +258,19 @@ async function runAgent(cwd, prompt) {
 
 /**
  * @param {{ repo: string, name: string, base: string, from: string }} fork
- * @param {{ to: string, mode: string, dryRun: boolean, work: string, upstream: string, changelog: string, browser: import("playwright").Browser | null }} context
+ * @param {{ to: string, mode: string, bump: string, dryRun: boolean, work: string, upstream: string, changelog: string, browser: import("playwright").Browser | null }} context
  */
-async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog, browser }) {
+async function upgradeFork(fork, { to, mode, bump, dryRun, work, upstream, changelog, browser }) {
   const { repo, name, base, from } = fork;
   const branch = branchName(to);
   const url = `https://github.com/${repo}.git`;
   const say = (text) => console.log(`[${name}] ${text}`);
-  const result = { name, from, to, agent: "no", checks: "–", outcome: "", failed: false };
+  const result = { name, from, to, app: "–", agent: "no", checks: "–", outcome: "", failed: false };
 
-  const heads = await must("git", ["ls-remote", "--heads", url, branch]);
+  const [heads, tags] = await Promise.all([
+    must("git", ["ls-remote", "--heads", url, branch]),
+    must("git", ["ls-remote", "--tags", "--refs", url]),
+  ]);
   const skip = skipReason({ from, to, branchExists: Boolean(heads.trim()) });
   if (skip) return { ...result, outcome: `skipped: ${skip}` };
 
@@ -273,7 +287,7 @@ async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog, 
   fs.appendFileSync(path.join(cwd, ".git", "info", "exclude"), "\nnode_modules/\n");
   await must("git", ["switch", "--quiet", "--create", branch], { cwd });
   const versionFile = path.join(cwd, "app", "version.js");
-  const originalVersion = fs.readFileSync(versionFile, "utf8");
+  let originalVersion = fs.readFileSync(versionFile, "utf8");
 
   const install = await installDependencies(cwd);
   log("install", install.output);
@@ -287,6 +301,14 @@ async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog, 
     log(`${title}: pages`, [...found.errors, ...found.layout].join("\n") || "no differences");
     return found;
   };
+
+  const appFrom = readAppVersion(originalVersion);
+  const appTo = nextAppVersion({ current: appFrom, tags, bump });
+  if (appTo && appTo !== appFrom) {
+    originalVersion = setAppVersion(originalVersion, appTo);
+    fs.writeFileSync(versionFile, originalVersion);
+  }
+  if (appTo) result.app = appTo === appFrom ? appTo : `${appFrom} → ${appTo}`;
 
   say(`syncing ${from} → ${to}`);
   refreshTooling(upstream, cwd);
@@ -354,6 +376,7 @@ async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog, 
   const body = redactPaths(
     prBody({
       source: SOURCE, from, to, notes, before, after, pages, agent,
+      app: { from: appFrom, to: appTo },
       superseded: openPrs
         .filter((pr) => pr.headRefName.startsWith(BRANCH_PREFIX))
         .map((pr) => pr.number),
@@ -366,6 +389,7 @@ async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog, 
   const title = `chore(framework): upgrade SMA1 Framework to v${to}`;
   const details = [`- Sync framework files and tooling from v${from} to v${to}`];
   if (agent?.summary.length) details.push("- Adapt app code to the new framework version");
+  if (appTo !== appFrom) details.push(`- Bump the app version from ${appFrom} to ${appTo}`);
   await must("git", ["add", "--all"], { cwd });
   await must("git", ["commit", "--quiet", "--file", "-"], {
     cwd,
@@ -381,6 +405,66 @@ async function upgradeFork(fork, { to, mode, dryRun, work, upstream, changelog, 
     "--title", title, "--body-file", bodyFile, ...(draft ? ["--draft"] : []),
   ]);
   return { ...result, outcome: `${draft ? "draft " : ""}${created.trim()}` };
+}
+
+/**
+ * Tag the fork's latest merged upgrade with its `APP_VERSION` and create the
+ * GitHub release. Tags the merge commit, not whatever `main` is now.
+ * @param {{ repo: string, name: string }} fork
+ * @param {{ dryRun: boolean }} options
+ * @returns {Promise<{ name: string, outcome: string, failed: boolean }>}
+ */
+async function releaseFork({ repo, name }, { dryRun }) {
+  const done = (outcome) => ({ name, outcome, failed: false });
+  const ghJson = async (...args) => JSON.parse(await must("gh", args));
+
+  const prs = await ghJson(
+    "pr", "list", "-R", repo, "--state", "all", "--limit", "100",
+    "--json", "number,state,headRefName,mergedAt,mergeCommit"
+  );
+  const open = prs.find((pr) => pr.state === "OPEN" && pr.headRefName.startsWith(BRANCH_PREFIX));
+  const note = open ? ` (#${open.number} is still open)` : "";
+  const merged = latestMergedUpgrade(prs);
+  if (!merged) return done(`skipped: no merged upgrade PR${note}`);
+
+  const sha = merged.mergeCommit.oid;
+  const [versionSource, tags, { check_runs: checks }, releases] = await Promise.all([
+    must("gh", [
+      "api", "-H", "Accept: application/vnd.github.raw+json",
+      `repos/${repo}/contents/app/version.js?ref=${sha}`,
+    ]),
+    must("git", ["ls-remote", "--tags", "--refs", `https://github.com/${repo}.git`]),
+    ghJson("api", `repos/${repo}/commits/${sha}/check-runs?per_page=100`),
+    ghJson("release", "list", "-R", repo, "--limit", "1", "--json", "name,tagName,isPrerelease"),
+  ]);
+  const version = readAppVersion(versionSource);
+  const skip = releaseSkipReason({ version, tags, checks });
+  if (skip) return done(`skipped: ${skip}${note}`);
+
+  const previous = releases[0] ?? null;
+  const title = releaseTitle(previous, version);
+  const kind = previous?.isPrerelease ? "pre-release" : "release";
+  if (dryRun) {
+    return done(`dry run: would tag ${sha.slice(0, 7)} (#${merged.number}) as v${version}, ${kind} "${title}"`);
+  }
+  const created = await must("gh", [
+    "release", "create", `v${version}`, "-R", repo, "--target", sha,
+    "--title", title, "--generate-notes", ...(previous?.isPrerelease ? ["--prerelease"] : []),
+  ]);
+  return done(`${kind} ${created.trim()}`);
+}
+
+async function releaseForks(forks, args) {
+  console.log(`Releasing merged upgrades in ${forks.length} fork(s)${args.dryRun ? ", dry run" : ""}\n`);
+  const results = await mapLimit(forks, CONCURRENCY, async (fork) => {
+    try {
+      return await releaseFork(fork, args);
+    } catch (error) {
+      return { name: fork.name, outcome: `error: ${error.message}`, failed: true };
+    }
+  });
+  for (const r of results) console.log(`${r.name}\n  ${r.outcome}`);
+  if (results.some((r) => r.failed)) process.exitCode = 1;
 }
 
 /** Run `task` over `items`, at most `limit` at a time, keeping order. */
@@ -399,6 +483,8 @@ async function mapLimit(items, limit, task) {
 
 async function main() {
   const args = parseUpgradeArgs(process.argv.slice(2));
+  if (args.release) return releaseForks(filterForks(await discoverForks(), args.only), args);
+
   const url = `https://github.com/${SOURCE}.git`;
   const [allForks, tags] = await Promise.all([
     discoverForks(),
@@ -423,7 +509,7 @@ async function main() {
   const browser = await launchBrowser();
   if (!browser) console.warn("No browser: pages will not be compared (npx playwright install chromium)");
   const context = {
-    to, mode: args.agent, dryRun: args.dryRun, work, upstream, browser,
+    to, mode: args.agent, bump: args.bump, dryRun: args.dryRun, work, upstream, browser,
     changelog: fs.readFileSync(path.join(upstream, "CHANGELOG.md"), "utf8"),
   };
 
@@ -432,7 +518,7 @@ async function main() {
       return await upgradeFork(fork, context);
     } catch (error) {
       return {
-        name: fork.name, from: fork.from, to, agent: "–", checks: "–",
+        name: fork.name, from: fork.from, to, app: "–", agent: "–", checks: "–",
         outcome: `error: ${error.message}`, failed: true,
       };
     }
@@ -442,7 +528,7 @@ async function main() {
 
   console.log("");
   for (const r of results) {
-    console.log(`${r.name}  ${r.from} → ${r.to}  agent: ${r.agent}  checks: ${r.checks}\n  ${r.outcome}`);
+    console.log(`${r.name}  ${r.from} → ${r.to}  app: ${r.app}  agent: ${r.agent}  checks: ${r.checks}\n  ${r.outcome}`);
   }
 
   const failed = results.some((r) => r.failed);

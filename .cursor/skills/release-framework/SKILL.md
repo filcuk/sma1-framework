@@ -87,10 +87,11 @@ Only when the user asks, and after the tag is on GitHub:
 
 ```bash
 npm run upgrade:forks -- --dry-run   # preview: pushes nothing
-npm run upgrade:forks                # opens a PR in each outdated fork
+npm run upgrade:forks                # opens a PR in each outdated fork, with an app version bump
+npm run upgrade:forks -- --release   # after the user merges: tags and releases the apps
 ```
 
-Suggest `--agent needed` when the release is simple for apps. Report the PR links, drafts, and failures; do not merge. Options: **Upgrading the forks** in [DEVELOPMENT.md](../../../DEVELOPMENT.md#upgrading-the-forks).
+Suggest `--agent needed` when the release is simple for apps. Report the PR links, drafts, and failures; do not merge. Run `--release` only when the user asks. Options: **Upgrading the forks** in [DEVELOPMENT.md](../../../DEVELOPMENT.md#upgrading-the-forks).
 
 ## Finish
 

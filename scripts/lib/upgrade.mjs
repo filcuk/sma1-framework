@@ -3,9 +3,10 @@
  * not part of the synced catalogue).
  */
 
-import { compareSemver, extractReleaseNotes, parseSemver } from "./release.mjs";
+import { bumpVersion, compareSemver, extractReleaseNotes, parseSemver } from "./release.mjs";
 
 export const AGENT_MODES = ["auto", "needed", "always", "never"];
+export const BUMPS = ["patch", "minor", "major", "none"];
 export const BRANCH_PREFIX = "framework-migrate-v";
 
 /** Keeps PR bodies well below GitHub's 65,536 character limit. */
@@ -17,21 +18,27 @@ export const branchName = (version) => `${BRANCH_PREFIX}${version}`;
 
 /**
  * @param {string[]} argv
- * @returns {{ version: string | null, only: string[], agent: string, dryRun: boolean }}
+ * @returns {{ version: string | null, only: string[], agent: string, bump: string, release: boolean, dryRun: boolean }}
  */
 export function parseUpgradeArgs(argv) {
-  /** @type {{ version: string | null, only: string[], agent: string, dryRun: boolean }} */
-  const args = { version: null, only: [], agent: "auto", dryRun: false };
+  /** @type {ReturnType<typeof parseUpgradeArgs>} */
+  const args = {
+    version: null, only: [], agent: "auto", bump: "patch", release: false, dryRun: false,
+  };
+  const upgradeOnly = [];
   for (let i = 0; i < argv.length; i += 1) {
     const [flag, inline] = argv[i].split(/=(.*)/s);
+    if (["--version", "--agent", "--bump"].includes(flag)) upgradeOnly.push(flag);
     const value = () => {
       const next = inline ?? argv[++i];
       if (!next || next.startsWith("--")) throw new Error(`${flag} needs a value`);
       return next;
     };
     if (flag === "--dry-run" && inline === undefined) args.dryRun = true;
+    else if (flag === "--release" && inline === undefined) args.release = true;
     else if (flag === "--version") args.version = value().replace(/^v/, "");
     else if (flag === "--agent") args.agent = value();
+    else if (flag === "--bump") args.bump = value();
     else if (flag === "--only") {
       args.only = value().split(",").map((name) => name.trim()).filter(Boolean);
       if (!args.only.length) throw new Error("--only needs at least one fork name");
@@ -42,6 +49,10 @@ export function parseUpgradeArgs(argv) {
   }
   if (!AGENT_MODES.includes(args.agent)) {
     throw new Error(`--agent must be one of ${AGENT_MODES.join(", ")}`);
+  }
+  if (!BUMPS.includes(args.bump)) throw new Error(`--bump must be one of ${BUMPS.join(", ")}`);
+  if (args.release && upgradeOnly.length) {
+    throw new Error(`--release cannot be combined with ${upgradeOnly.join(", ")}`);
   }
   return args;
 }
@@ -169,15 +180,100 @@ export function newFailures(before, after) {
     .map((check) => check.name);
 }
 
+const APP_VERSION_RE = /export const APP_VERSION = "([^"]*)"/;
+
+/**
+ * @param {string} source `app/version.js`
+ * @returns {string | null} `null` when missing or not SemVer
+ */
+export function readAppVersion(source) {
+  const version = APP_VERSION_RE.exec(source)?.[1] ?? "";
+  return parseSemver(version) ? version : null;
+}
+
+/**
+ * @param {string} source `app/version.js`
+ * @param {string} version
+ */
+export const setAppVersion = (source, version) =>
+  source.replace(APP_VERSION_RE, `export const APP_VERSION = "${version}"`);
+
+/**
+ * App version for the upgrade PR. A version without a tag has not been
+ * released yet, so it is kept and the upgrade ships with it.
+ * @param {{ current: string | null, tags: string, bump: string }} state `tags`: `git ls-remote --tags` output
+ * @returns {string | null}
+ */
+export function nextAppVersion({ current, tags, bump }) {
+  if (!current || bump === "none" || !hasTag(tags, current)) return current;
+  return bumpVersion(current, /** @type {"major" | "minor" | "patch"} */ (bump));
+}
+
+/**
+ * @param {string} lsRemote `git ls-remote --tags` output
+ * @param {string} version
+ */
+export const hasTag = (lsRemote, version) =>
+  lsRemote.split(/\s+/).includes(`refs/tags/v${version}`);
+
+/**
+ * Most recently merged upgrade PR, or `null`.
+ * @template {{ headRefName: string, mergedAt: string | null }} T
+ * @param {T[]} prs
+ * @returns {T | null}
+ */
+export function latestMergedUpgrade(prs) {
+  return (
+    prs
+      .filter((pr) => pr.mergedAt && pr.headRefName.startsWith(BRANCH_PREFIX))
+      .sort((a, b) => String(a.mergedAt).localeCompare(String(b.mergedAt)))
+      .at(-1) ?? null
+  );
+}
+
+/**
+ * Why a merged upgrade should not be released, or `null` to release it.
+ * @param {{
+ *   version: string | null, tags: string,
+ *   checks: { name: string, status: string, conclusion: string | null }[],
+ * }} state `version` and `checks` of the merge commit
+ */
+export function releaseSkipReason({ version, tags, checks }) {
+  if (!version) return "no SemVer APP_VERSION";
+  if (hasTag(tags, version)) return `v${version} is already tagged`;
+  const latest = latestTag(tags);
+  if (!latest) return "no earlier version tag — create the first release by hand";
+  if (compareSemver(version, latest) < 0) return `v${version} is older than the latest tag v${latest}`;
+  if (!checks.length) return "no checks on the merge commit yet";
+  const names = (list) => [...new Set(list.map((check) => check.name))].join(", ");
+  const running = checks.filter((check) => check.status !== "completed");
+  if (running.length) return `checks still running: ${names(running)}`;
+  const failed = checks.filter(
+    (check) => !["success", "neutral", "skipped"].includes(check.conclusion ?? "")
+  );
+  return failed.length ? `checks failed: ${names(failed)}` : null;
+}
+
+/**
+ * Release title in the style of the fork's previous release
+ * (`Stepper v1.2.0` → `Stepper v1.2.1`).
+ * @param {{ name: string, tagName: string } | null} previous
+ * @param {string} version
+ */
+export function releaseTitle(previous, version) {
+  return previous?.name.includes(previous.tagName)
+    ? previous.name.replace(previous.tagName, () => `v${version}`)
+    : `v${version}`;
+}
+
 /**
  * Put the fork's own `APP_VERSION` back if something changed it.
  * @param {string} original `app/version.js` before the upgrade
  * @param {string} current
  */
 export function restoreAppVersion(original, current) {
-  const pattern = /export const APP_VERSION = "[^"]*"/;
-  const kept = pattern.exec(original);
-  return kept ? current.replace(pattern, () => kept[0]) : current;
+  const kept = APP_VERSION_RE.exec(original);
+  return kept ? current.replace(APP_VERSION_RE, () => kept[0]) : current;
 }
 
 /**
@@ -234,13 +330,21 @@ const mark = (ok) => (ok === undefined ? "–" : ok ? "✅" : "❌");
  *   pages: { errors: string[], layout: string[] } | null,
  *   agent: { reason: string, ok: boolean, summary: string[], workarounds: string[], followUps: string[] } | null,
  *   superseded: number[],
+ *   app: { from: string | null, to: string | null },
  * }} report
  */
-export function prBody({ source, from, to, notes, before, after, pages, agent, superseded }) {
+export function prBody({ source, from, to, notes, before, after, pages, agent, superseded, app }) {
   const sections = [
     `Upgrades SMA1 Framework **${from} → ${to}** (${jumpType(from, to)}). ` +
       `[Full changelog](https://github.com/${source}/blob/v${to}/CHANGELOG.md)`,
   ];
+  if (app.to) {
+    sections.push(
+      app.from === app.to
+        ? `App version stays at **${app.to}**.`
+        : `App version **${app.from} → ${app.to}**.`
+    );
+  }
   if (superseded.length) {
     sections.push(`Replaces ${superseded.map((n) => `#${n}`).join(", ")}, which can be closed.`);
   }

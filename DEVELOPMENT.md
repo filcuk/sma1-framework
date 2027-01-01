@@ -46,6 +46,8 @@ npm run upgrade:forks                           # latest tag, all forks
 npm run upgrade:forks -- --only pqm-stepper     # comma-separated fork names
 npm run upgrade:forks -- --version 1.2.0        # a specific released tag
 npm run upgrade:forks -- --agent needed         # when you know the change is simple
+npm run upgrade:forks -- --bump minor           # app version bump (default: patch)
+npm run upgrade:forks -- --release              # after merging: tag and release the apps
 ```
 
 It needs `gh` and `claude` signed in. Forks are found by looking for a `framework.lock.json` whose `source` is this framework in the signed-in account’s repositories. Each one is cloned fresh into the temp folder, so local checkouts are not touched, and its lint, test and verify scripts run before and after the sync.
@@ -62,7 +64,14 @@ Each page is also loaded in headless Chromium before and after (`npx playwright 
 - The jump is measured per fork, from its own lock version.
 - Forks already on the version, or with a `framework-migrate-vX.Y.Z` branch, are skipped, so the command can be repeated. To redo an upgrade, close its PR and delete the branch.
 - A PR opens as a **draft** if a check fails, a page has new errors, or the agent did not finish. If the sync itself fails, no PR is opened; the log path is printed.
+- Each PR raises the fork’s `APP_VERSION` by `--bump` (`patch`, `minor`, `major` or `none`). A version that has no tag yet counts as unreleased and is kept.
 - Merging a PR deploys that app to Pages. Check the app in a browser first, especially where the fork has few tests.
+
+### Releasing the upgraded apps
+
+After merging the PRs, run `npm run upgrade:forks -- --release` (add `--dry-run` to preview, `--only` to limit it). For each fork it takes the latest merged upgrade PR, tags its merge commit with the `APP_VERSION` at that commit, and creates a GitHub release with generated notes. The title and pre-release setting follow the fork’s previous release.
+
+A fork is skipped while checks on the merge commit are running or have failed, if the version is already tagged, or if the fork has never been tagged. Run it again once that is resolved; finished forks are skipped.
 
 The agent’s instructions are in [`scripts/lib/upgrade-agent-prompt.md`](scripts/lib/upgrade-agent-prompt.md).
 

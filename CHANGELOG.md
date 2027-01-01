@@ -8,6 +8,10 @@ for `FRAMEWORK_VERSION` in `app/version.js`.
 
 ## [Unreleased]
 
+### Added
+
+- Maintainer command `npm run upgrade:forks`: upgrade PRs now raise the fork’s `APP_VERSION` (`--bump patch|minor|major|none`, default `patch`), and `--release` tags the merged upgrades and creates their GitHub releases.
+
 ## [1.1.1] - 2027-01-01
 
 ### Added

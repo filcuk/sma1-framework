@@ -7,14 +7,20 @@ import {
   filterForks,
   hasBreaking,
   jumpType,
+  latestMergedUpgrade,
   latestTag,
   neutralizeMentions,
   newFailures,
+  nextAppVersion,
   parseUpgradeArgs,
   prBody,
+  readAppVersion,
   redactPaths,
+  releaseSkipReason,
+  releaseTitle,
   restoreAppVersion,
   selectForks,
+  setAppVersion,
   skipReason,
 } from "../scripts/lib/upgrade.mjs";
 
@@ -53,18 +59,20 @@ const node = (name, lock, extra = {}) => ({
 describe("parseUpgradeArgs", () => {
   it("has safe defaults", () => {
     assert.deepEqual(parseUpgradeArgs([]), {
-      version: null, only: [], agent: "auto", dryRun: false,
+      version: null, only: [], agent: "auto", bump: "patch", release: false, dryRun: false,
     });
   });
   it("parses every option, in both value styles", () => {
     assert.deepEqual(
-      parseUpgradeArgs(["--version", "v1.2.3", "--only=a, b", "--agent", "needed", "--dry-run"]),
-      { version: "1.2.3", only: ["a", "b"], agent: "needed", dryRun: true }
+      parseUpgradeArgs(["--version", "v1.2.3", "--only=a, b", "--agent", "needed", "--bump", "minor", "--dry-run"]),
+      { version: "1.2.3", only: ["a", "b"], agent: "needed", bump: "minor", release: false, dryRun: true }
     );
+    assert.ok(parseUpgradeArgs(["--release", "--only", "a", "--dry-run"]).release);
   });
   it("rejects mistakes instead of running for real", () => {
     for (const argv of [["--dryrun"], ["--dry-run=false"], ["--agent", "maybe"], ["--version", "1.2"],
-      ["--only"], ["--only", "--dry-run"], ["--only", ","], ["a"]]) {
+      ["--only"], ["--only", "--dry-run"], ["--only", ","], ["a"], ["--bump", "big"],
+      ["--release=no"], ["--release", "--version", "1.2.3"], ["--bump=minor", "--release"]]) {
       assert.throws(() => parseUpgradeArgs(argv), undefined, argv.join(" "));
     }
   });
@@ -162,6 +170,7 @@ describe("published text", () => {
     pages: { errors: [], layout: [] },
     agent: null,
     superseded: [7],
+    app: { from: "2.0.0", to: "2.0.1" },
   };
   it("shows checks, failures, superseded PRs and ported changelog links", () => {
     const body = prBody(report);
@@ -169,6 +178,8 @@ describe("published text", () => {
     assert.match(body, /\| test \| ✅ \| ❌ \|/);
     assert.match(body, /boom/);
     assert.match(body, /Replaces #7/);
+    assert.match(body, /App version \*\*2\.0\.0 → 2\.0\.1\*\*/);
+    assert.match(prBody({ ...report, app: { from: "2.0.0", to: "2.0.0" } }), /stays at \*\*2\.0\.0/);
     assert.match(body, /`filcuk\/sma1-framework#90`/);
     assert.match(body, /blob\/v1\.1\.0\/app\/components\/file\.js/);
   });
@@ -202,6 +213,53 @@ describe("published text", () => {
   });
   it("neutralises mentions outside code only", () => {
     assert.equal(neutralizeMentions("@bob `@media`"), "@\u200bbob `@media`");
+  });
+});
+
+describe("app releases", () => {
+  const tags = ["v1.0.0", "v1.2.0"].map((tag) => `abc\trefs/tags/${tag}`).join("\n");
+  const ok = { name: "check", status: "completed", conclusion: "success" };
+  it("bumps a released app version and keeps an unreleased one", () => {
+    const next = (current, bump = "patch") => nextAppVersion({ current, tags, bump });
+    assert.equal(next("1.2.0"), "1.2.1");
+    assert.equal(next("1.2.0", "minor"), "1.3.0");
+    assert.equal(next("1.2.0", "none"), "1.2.0");
+    assert.equal(next("1.3.0"), "1.3.0");
+    assert.equal(next(null), null);
+  });
+  it("reads and sets APP_VERSION only", () => {
+    const file = 'export const FRAMEWORK_VERSION = "9.9.9";\nexport const APP_VERSION = "1.2.0";\n';
+    assert.equal(readAppVersion(file), "1.2.0");
+    assert.equal(readAppVersion(setAppVersion(file, "1.2.1")), "1.2.1");
+    assert.match(setAppVersion(file, "1.2.1"), /FRAMEWORK_VERSION = "9\.9\.9"/);
+    assert.equal(readAppVersion('export const APP_VERSION = "dev";'), null);
+  });
+  it("picks the latest merged upgrade PR", () => {
+    const pr = (number, headRefName, mergedAt) => ({ number, headRefName, mergedAt });
+    const prs = [
+      pr(1, "framework-migrate-v1.0.0", "2026-12-01T00:00:00Z"),
+      pr(2, "framework-migrate-v1.1.0", "2027-01-01T00:00:00Z"),
+      pr(3, "feature", "2027-01-02T00:00:00Z"),
+      pr(4, "framework-migrate-v1.2.0", null),
+    ];
+    assert.equal(latestMergedUpgrade(prs)?.number, 2);
+    assert.equal(latestMergedUpgrade([prs[2], prs[3]]), null);
+  });
+  it("releases only a new version whose checks passed", () => {
+    const reason = (state) => releaseSkipReason({ version: "1.2.1", tags, checks: [ok], ...state });
+    assert.equal(reason({}), null);
+    assert.match(reason({ version: null }), /APP_VERSION/);
+    assert.match(reason({ version: "1.2.0" }), /already tagged/);
+    assert.match(reason({ version: "1.1.0" }), /older/);
+    assert.match(reason({ tags: "" }), /by hand/);
+    assert.match(reason({ checks: [] }), /no checks/);
+    assert.match(reason({ checks: [ok, { name: "deploy", status: "in_progress", conclusion: null }] }), /running: deploy/);
+    assert.match(reason({ checks: [{ ...ok, conclusion: "failure" }] }), /failed: check/);
+  });
+  it("follows the fork's release title style", () => {
+    assert.equal(releaseTitle({ name: "Stepper v1.2.0", tagName: "v1.2.0" }, "1.2.1"), "Stepper v1.2.1");
+    assert.equal(releaseTitle({ name: "Big one", tagName: "v1.2.0" }, "1.2.1"), "v1.2.1");
+    assert.equal(releaseTitle(null, "1.2.1"), "v1.2.1");
   });
 });
 
